@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -65,5 +65,40 @@ ipcMain.handle('app:confirm', async (_e, message, buttons) => {
 ipcMain.handle('app:quit', () => { forceClose = true; win.close(); });
 ipcMain.handle('app:argvFiles', () => process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => MD_EXT.test(a) && fs.existsSync(a)));
 
-app.whenReady().then(createWindow);
+/* ---------- update check (GitHub Releases) ---------- */
+const REPO = 'hinarthur/hashmark';
+const verParts = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+const isNewer = (a, b) => {
+  const x = verParts(a), y = verParts(b);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+};
+async function checkForUpdate() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Hashmark-update-check' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return;
+    const rel = await res.json();
+    const latest = String(rel.tag_name || '');
+    const settings = readSettings();
+    if (!latest || !isNewer(latest, app.getVersion()) || settings.skipVersion === latest) return;
+    const zh = (settings.lang || 'en') === 'zh';
+    const r = await dialog.showMessageBox(win, {
+      type: 'info',
+      buttons: zh ? ['前往下載', '稍後', '略過此版本'] : ['Download', 'Later', 'Skip this version'],
+      defaultId: 0, cancelId: 1,
+      message: zh ? `Hashmark 有新版本 ${latest}` : `A new version of Hashmark is available: ${latest}`,
+      detail: zh ? `目前版本：${app.getVersion()}` : `Current version: ${app.getVersion()}`,
+    });
+    if (r.response === 0) shell.openExternal(rel.html_url);
+    else if (r.response === 2) { settings.skipVersion = latest; try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)); } catch {} }
+  } catch { /* offline or rate-limited: stay silent */ }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  if (app.isPackaged) setTimeout(checkForUpdate, 4000);
+});
 app.on('window-all-closed', () => app.quit());
