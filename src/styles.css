@@ -28,8 +28,11 @@ input[type=number] { width:52px; background:var(--bg); border:1px solid var(--bo
 .seg button:first-child { border-radius:5px 0 0 5px; margin:0; }
 .seg button:last-child { border-radius:0 5px 5px 0; }
 #main { flex:1; display:flex; min-height:0; }
-#sidebar { width:260px; min-width:160px; max-width:60vw; resize:horizontal; overflow:hidden; display:flex; flex-direction:column; border-right:1px solid var(--border); background:var(--bg2); }
-#sidebar.collapsed { display:none; }
+#sidebar { width:260px; min-width:160px; max-width:60vw; flex:0 0 auto; overflow:hidden; display:flex; flex-direction:column; border-right:1px solid var(--border); background:var(--bg2); }
+#sidebar.collapsed, #sidebar.collapsed + #side-splitter { display:none; }
+#side-splitter { flex:0 0 5px; margin:0 -3px 0 -2px; z-index:5; cursor:col-resize; }
+#side-splitter:hover, #side-splitter.drag { background:color-mix(in srgb, var(--accent) 45%, transparent); }
+body.resizing { user-select:none; cursor:col-resize; }
 #side-tabs { display:flex; border-bottom:1px solid var(--border); }
 #side-tabs button { flex:1; border:none; border-radius:0; background:transparent; padding:6px; }
 #side-tabs button.active { background:var(--bg); color:var(--accent); border-bottom:2px solid var(--accent); }
@@ -54,6 +57,11 @@ input[type=number] { width:52px; background:var(--bg); border:1px solid var(--bo
 #panes { flex:1; display:flex; min-height:0; }
 #pane-editor, #pane-preview { flex:1; min-width:0; overflow:hidden; display:flex; }
 #pane-editor { border-right:1px solid var(--border); }
+#splitter { flex:0 0 5px; margin:0 -3px 0 -2px; z-index:5; cursor:col-resize; background:transparent; }
+#splitter:hover, #splitter.drag { background:color-mix(in srgb, var(--accent) 45%, transparent); }
+#panes.resizing { user-select:none; cursor:col-resize; }
+#panes.resizing iframe { pointer-events:none; }
+#panes:not([data-view="split"]) #splitter { display:none; }
 #panes[data-view="editor"] #pane-preview { display:none; }
 #panes[data-view="preview"] #pane-editor { display:none; }
 #panes[data-view="editor"] #pane-editor, #panes[data-view="preview"] #pane-preview { border:none; }
@@ -100,3 +108,6 @@ input[type=number] { width:52px; background:var(--bg); border:1px solid var(--bo
 
 #tablebar button[data-tb] { padding:2px 5px; display:inline-flex; align-items:center; }
 #tablebar button[data-tb] svg { display:block; }
+
+#autosave-wrap { display:inline-flex; align-items:center; gap:3px; font-size:12px; color:var(--muted); cursor:pointer; padding:0 6px; user-select:none; }
+#autosave-wrap input { margin:0; cursor:pointer; }

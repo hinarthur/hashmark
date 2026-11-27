@@ -119,9 +119,25 @@ function renderTabs() {
   document.title = (activeTab() ? activeTab().name + (activeTab().dirty ? ' ●' : '') + ' - ' : '') + 'Hashmark';
 }
 
+/* ---------- autosave ---------- */
+const autosaveBox = $('#autosave');
+autosaveBox.checked = LS.get('autosave', true) !== false;
+autosaveBox.onchange = () => { LS.set('autosave', autosaveBox.checked); if (autosaveBox.checked) state.tabs.forEach(scheduleAutosave); };
+const autosaveTimers = new Map();
+function scheduleAutosave(tab) {
+  clearTimeout(autosaveTimers.get(tab.id));
+  if (!autosaveBox.checked || !tab.path || !tab.dirty) return;
+  autosaveTimers.set(tab.id, setTimeout(async () => {
+    if (!autosaveBox.checked || !tab.dirty || !state.tabs.includes(tab)) return;
+    try { await saveTab(tab); } catch (e) { console.error('autosave failed', e); }
+  }, 1000));
+}
+window.addEventListener('blur', () => state.tabs.forEach((tb) => { if (tb.dirty && tb.path && autosaveBox.checked) saveTab(tb).catch(() => {}); }));
+
 function markDirty(tab) {
   if (!tab.dirty) { tab.dirty = tab.text !== tab.saved; if (tab.dirty) renderTabs(); }
   else if (tab.text === tab.saved) { tab.dirty = false; renderTabs(); }
+  scheduleAutosave(tab);
 }
 
 function switchTab(id) {
@@ -360,7 +376,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'o') { e.preventDefault(); e.shiftKey ? openFolder() : $('#btn-open').click(); }
   else if (k === 'n') { e.preventDefault(); newTab(); }
   else if (k === 'w') { e.preventDefault(); tab && closeTab(tab.id); }
-  else if (k === 'b') { e.preventDefault(); $('#btn-sidebar').click(); }
+  else if (k === '\\') { e.preventDefault(); $('#btn-sidebar').click(); }
   else if (k === '1') { e.preventDefault(); setView('editor'); }
   else if (k === '2') { e.preventDefault(); setView('split'); }
   else if (k === '3') { e.preventDefault(); setView('preview'); }
@@ -400,4 +416,53 @@ applyStatic();
   const act = state.tabs.find((t) => t.path === (argv.at(-1) || sess.active));
   if (act) switchTab(act.id);
   if (!state.tabs.length) newTab();
+})();
+
+/* ---------- resizable splitter ---------- */
+(() => {
+  const panes = $('#panes'), ed = $('#pane-editor'), pv = $('#pane-preview'), sp = $('#splitter');
+  const apply = (r) => { ed.style.flex = `0 0 ${r * 100}%`; pv.style.flex = '1'; };
+  const saved = +LS.get('splitRatio', 0);
+  if (saved > 0.1 && saved < 0.9) apply(saved);
+  let ratio = saved;
+  sp.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sp.setPointerCapture(e.pointerId);
+    sp.classList.add('drag'); panes.classList.add('resizing');
+    const move = (ev) => {
+      const rect = panes.getBoundingClientRect();
+      ratio = Math.min(0.85, Math.max(0.15, (ev.clientX - rect.left) / rect.width));
+      apply(ratio);
+    };
+    const up = () => {
+      sp.classList.remove('drag'); panes.classList.remove('resizing');
+      sp.removeEventListener('pointermove', move);
+      sp.removeEventListener('pointerup', up);
+      if (ratio) LS.set('splitRatio', ratio);
+    };
+    sp.addEventListener('pointermove', move);
+    sp.addEventListener('pointerup', up);
+  });
+  sp.addEventListener('dblclick', () => { ed.style.flex = ''; pv.style.flex = ''; ratio = 0; LS.set('splitRatio', 0); });
+})();
+
+/* ---------- resizable sidebar ---------- */
+(() => {
+  const side = $('#sidebar'), sp = $('#side-splitter');
+  const saved = +LS.get('sideWidth', 0);
+  if (saved >= 160) side.style.width = saved + 'px';
+  sp.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sp.setPointerCapture(e.pointerId);
+    sp.classList.add('drag'); document.body.classList.add('resizing');
+    const left = side.getBoundingClientRect().left;
+    const move = (ev) => { side.style.width = Math.min(window.innerWidth * 0.6, Math.max(160, ev.clientX - left)) + 'px'; };
+    const up = () => {
+      sp.classList.remove('drag'); document.body.classList.remove('resizing');
+      sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up);
+      LS.set('sideWidth', side.getBoundingClientRect().width);
+    };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up);
+  });
+  sp.addEventListener('dblclick', () => { side.style.width = ''; LS.set('sideWidth', 0); });
 })();

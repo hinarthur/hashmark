@@ -1,10 +1,47 @@
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
-import { EditorState, Annotation } from '@codemirror/state';
+import { EditorState, Annotation, EditorSelection } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting, HighlightStyle, indentOnInput } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
+
+// Toggle an inline wrapper (e.g. ** for bold) around the selection.
+function toggleWrap(open, close = open) {
+  return (view) => {
+    const { state } = view;
+    view.dispatch(state.changeByRange((r) => {
+      const doc = state.doc;
+      const before = doc.sliceString(Math.max(0, r.from - open.length), r.from);
+      const after = doc.sliceString(r.to, Math.min(doc.length, r.to + close.length));
+      if (before === open && after === close) {
+        return {
+          changes: [{ from: r.from - open.length, to: r.from }, { from: r.to, to: r.to + close.length }],
+          range: EditorSelection.range(r.from - open.length, r.to - open.length),
+        };
+      }
+      const sel = doc.sliceString(r.from, r.to);
+      if (sel.length >= open.length + close.length && sel.startsWith(open) && sel.endsWith(close)) {
+        return {
+          changes: { from: r.from, to: r.to, insert: sel.slice(open.length, sel.length - close.length) },
+          range: EditorSelection.range(r.from, r.to - open.length - close.length),
+        };
+      }
+      return {
+        changes: [{ from: r.from, insert: open }, { from: r.to, insert: close }],
+        range: EditorSelection.range(r.from + open.length, r.to + open.length),
+      };
+    }));
+    return true;
+  };
+}
+const formatKeymap = [
+  { key: 'Mod-b', run: toggleWrap('**') },
+  { key: 'Mod-i', run: toggleWrap('*') },
+  { key: 'Mod-u', run: toggleWrap('<u>', '</u>') },
+  { key: 'Mod-Shift-x', run: toggleWrap('~~') },
+  { key: 'Mod-e', run: toggleWrap('`') },
+];
 
 export const External = Annotation.define();
 
@@ -45,7 +82,7 @@ export function createState(doc, extra = []) {
       EditorView.lineWrapping,
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(style),
-      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+      keymap.of([...formatKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       ...extra,
     ],
   });

@@ -4,6 +4,47 @@ import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table
 import { TaskList, TaskItem } from '@tiptap/extension-list';
 import { Markdown } from 'tiptap-markdown';
 
+// Always serialize tables as GFM. The stock serializer falls back to "[table]"
+// when a cell has several paragraphs (e.g. after pressing Enter in a cell),
+// which wipes the whole table from the markdown source.
+const SafeTable = Table.extend({
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state, node) {
+          state.inTable = true;
+          let cols = 0;
+          node.forEach((row, _p, i) => {
+            cols = Math.max(cols, row.childCount);
+            state.write('| ');
+            row.forEach((cell, _q, j) => {
+              if (j) state.write(' | ');
+              const parts = [];
+              cell.forEach((block) => {
+                if (block.textContent.trim()) parts.push(block);
+              });
+              parts.forEach((block, k) => {
+                if (k) state.write(' ');
+                state.renderInline(block);
+              });
+            });
+            for (let j = row.childCount; j < cols; j++) state.write(' | ');
+            state.write(' |');
+            state.ensureNewLine();
+            if (!i) {
+              state.write(`| ${Array.from({ length: cols }, () => '---').join(' | ')} |`);
+              state.ensureNewLine();
+            }
+          });
+          state.closeBlock(node);
+          state.inTable = false;
+        },
+        parse: {},
+      },
+    };
+  },
+});
+
 // Rendered, editable view. Markdown source is never shown here.
 export function createPreview(host, onChange) {
   let suppress = false;
@@ -11,10 +52,10 @@ export function createPreview(host, onChange) {
     element: host,
     extensions: [
       StarterKit.configure({ link: { openOnClick: false } }),
-      Table.configure({ resizable: false }),
+      SafeTable.configure({ resizable: false }),
       TableRow, TableHeader, TableCell,
       TaskList, TaskItem.configure({ nested: true }),
-      Markdown.configure({ html: false, tightLists: true, bulletListMarker: '-', linkify: true, breaks: false }),
+      Markdown.configure({ html: true, tightLists: true, bulletListMarker: '-', linkify: true, breaks: false }),
     ],
     content: '',
     onUpdate: () => { if (!suppress) onChange(getMarkdown()); },
