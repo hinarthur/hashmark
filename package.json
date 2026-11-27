@@ -2,6 +2,7 @@
   "name": "hashmark",
   "version": "1.1.1",
   "description": "Hashmark - Markdown editor",
+  "author": "hinarthur",
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite build --mode development && electron .",
@@ -12,6 +13,7 @@
   "build": {
     "appId": "local.hashmark",
     "productName": "Hashmark",
+    "copyright": "Copyright © 2026 hinarthur",
     "directories": {
       "output": "release"
     },

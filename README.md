@@ -10,6 +10,11 @@
 - 側邊欄：資料夾檔案樹與文件大綱
 - 表格工具列：插入表格、增刪列／欄、設定欄位對齊
 - 支援工作清單（task list）與連結
+- 基本文字格式：粗體、斜體、底線、刪除線、行內程式碼（編輯器與預覽皆可用快捷鍵）
+- 自動儲存：停止輸入 1 秒後自動寫入已有路徑的檔案，視窗失去焦點時也會存檔（工具列「自動」可開關）
+- 可拖曳調整寬度的分隔欄：編輯器／預覽之間、側邊欄與編輯區之間（寬度會記住，雙擊分隔欄可還原預設）
+- 表格儲存為標準 GFM；儲存格內按 Enter 不會再讓表格消失（同一儲存格的多段文字會以空白串接）
+- 啟動時自動檢查 GitHub Releases，有新版會提示前往下載（可選擇略過該版本）
 - 淺色／深色主題切換
 - 介面支援繁體中文與英文
 
@@ -21,12 +26,26 @@
 | `Ctrl+O` | 開啟檔案 |
 | `Ctrl+Shift+O` | 開啟資料夾 |
 | `Ctrl+S` | 儲存 |
-| `Ctrl+B` | 切換側邊欄 |
+| `Ctrl+\` | 切換側邊欄 |
+| `Ctrl+B` | 粗體 |
+| `Ctrl+I` | 斜體 |
+| `Ctrl+U` | 底線（Markdown 以 `<u>…</u>` 儲存） |
+| `Ctrl+Shift+X` | 刪除線（僅編輯器） |
+| `Ctrl+E` | 行內程式碼（僅編輯器） |
 | `Ctrl+1` / `2` / `3` | 編輯器／分割／預覽 |
 
 ## 下載
 
-到 [Releases](https://github.com/hinarthur/hashmark/releases) 下載 `Hashmark-<版本>.exe`，雙擊即可執行。
+到 [Releases](https://github.com/hinarthur/hashmark/releases) 下載 `Hashmark.exe`，雙擊即可執行。
+
+## 發佈新版
+
+1. 調高 `package.json` 的 `version`（例如 `1.2.0`）
+2. `npm run dist` 打包出 `release/Hashmark.exe`
+3. 在 GitHub 建立 tag 為 `v1.2.0` 的 Release 並上傳 exe，例如：
+   `gh release create v1.2.0 release/Hashmark.exe --title "Hashmark v1.2.0" --notes "..."`
+
+已安裝含更新檢查的版本（1.1.1 起）下次啟動時就會收到提示。
 
 ## 開發
 
@@ -56,3 +75,5 @@ scripts/    圖示產生腳本
 ## 技術
 
 Electron、Vite、CodeMirror 6、TipTap、electron-builder
+
+作者：[hinarthur](https://github.com/hinarthur)
