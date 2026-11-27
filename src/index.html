@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: file: https: http:" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hashmark</title>
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <button id="btn-sidebar" data-i18n-title="sidebar">☰</button>
+    <span class="sep"></span>
+    <button id="btn-new" data-i18n-title="newT" data-i18n="new">New</button>
+    <button id="btn-open" data-i18n-title="openT" data-i18n="open">Open File</button>
+    <button id="btn-folder" data-i18n-title="folderT" data-i18n="folder">Open Folder</button>
+    <button id="btn-save" data-i18n-title="saveT" data-i18n="save">Save</button>
+    <span class="sep"></span>
+    <div class="seg" id="views">
+      <button data-view="editor" data-i18n-title="vEditor"></button>
+      <button data-view="split" data-i18n-title="vSplit"></button>
+      <button data-view="preview" data-i18n-title="vPreview"></button>
+    </div>
+    <span class="spacer"></span>
+    <button id="btn-lang" data-i18n-title="lang">中/EN</button>
+    <button id="btn-theme" data-i18n-title="theme">🌙</button>
+  </div>
+  <div id="tablebar">
+    <span class="lbl" data-i18n="table">Table</span>
+    <input id="tb-rows" type="number" min="1" max="50" value="3" data-i18n-title="rows" /> ×
+    <input id="tb-cols" type="number" min="1" max="20" value="3" data-i18n-title="cols" />
+    <button data-tb="insert" data-i18n-title="insert"></button>
+    <span class="sep"></span>
+    <button data-tb="addRowAbove" data-i18n-title="addRowAbove"></button>
+    <button data-tb="addRowBelow" data-i18n-title="addRowBelow"></button>
+    <button data-tb="addColLeft" data-i18n-title="addColLeft"></button>
+    <button data-tb="addColRight" data-i18n-title="addColRight"></button>
+    <span class="sep"></span>
+    <button data-tb="delRow" data-i18n-title="delRow"></button>
+    <button data-tb="delCol" data-i18n-title="delCol"></button>
+    <button data-tb="delTable" data-i18n-title="delTable"></button>
+    <span class="sep"></span>
+    <button data-tb="alignLeft" data-i18n-title="alignLeft" class="md-only"></button>
+    <button data-tb="alignCenter" data-i18n-title="alignCenter" class="md-only"></button>
+    <button data-tb="alignRight" data-i18n-title="alignRight" class="md-only"></button>
+  </div>
+  <div id="main">
+    <aside id="sidebar">
+      <div id="side-tabs">
+        <button data-panel="files" class="active" data-i18n="files">Files</button>
+        <button data-panel="outline" data-i18n="outline">Outline</button>
+      </div>
+      <div id="panel-files" class="panel"></div>
+      <div id="panel-outline" class="panel hidden"></div>
+    </aside>
+    <section id="content">
+      <div id="tabs"></div>
+      <div id="panes">
+        <div id="pane-editor"></div>
+        <div id="pane-preview"><div id="preview-host"></div></div>
+      </div>
+      <div id="status"><span id="st-pos"></span><span id="st-path"></span></div>
+    </section>
+  </div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

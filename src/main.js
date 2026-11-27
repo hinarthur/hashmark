@@ -1,0 +1,403 @@
+import { EditorView } from '@codemirror/view';
+import { createState, applyExternalText, External } from './editor.js';
+import { createPreview } from './preview.js';
+import { insertTable, tableOp } from './table.js';
+import { ICONS, VIEW_ICONS } from './icons.js';
+import { t, setLang, getLang, applyStatic } from './i18n.js';
+
+const $ = (s) => document.querySelector(s);
+const api = window.api;
+const LS = {
+  get: (k, d) => api.getSetting(k) ?? d,
+  set: (k, v) => api.setSetting(k, v),
+};
+
+const state = { tabs: [], active: null, view: LS.get('view', 'split'), folder: null, nextId: 1, untitled: 1, lastPane: 'editor' };
+const base = (p) => p.split(/[\\/]/).pop();
+
+/* ---------- theme ---------- */
+function setTheme(th) {
+  document.documentElement.dataset.theme = th;
+  $('#btn-theme').textContent = th === 'dark' ? '☀️' : '🌙';
+  LS.set('theme', th);
+}
+setTheme(LS.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('#btn-theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+/* ---------- editor + preview ---------- */
+let outlineTimer, previewTimer;
+const cmView = new EditorView({
+  state: createState(''),
+  parent: $('#pane-editor'),
+  dispatch(tr) {
+    cmView.update([tr]);
+    if (tr.docChanged || tr.selection) updateStatus();
+    if (!tr.docChanged) return;
+    const tab = activeTab();
+    if (!tab) return;
+    tab.text = cmView.state.doc.toString();
+    markDirty(tab);
+    clearTimeout(outlineTimer);
+    outlineTimer = setTimeout(renderOutline, 200);
+    if (!tr.annotation(External) && state.view !== 'editor') {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => preview.setMarkdown(tab.text), 250);
+    }
+  },
+});
+
+const preview = createPreview($('#preview-host'), (md) => {
+  const tab = activeTab();
+  if (!tab || md === tab.text) return;
+  clearTimeout(previewTimer);
+  applyExternalText(cmView, md); // dispatch updates tab.text + dirty
+});
+
+$('#pane-editor').addEventListener('focusin', () => { state.lastPane = 'editor'; updateTableBar(); });
+$('#pane-preview').addEventListener('focusin', () => { state.lastPane = 'preview'; updateTableBar(); });
+
+function updateStatus() {
+  const sel = cmView.state.selection.main;
+  const ln = cmView.state.doc.lineAt(sel.head);
+  $('#st-pos').textContent = activeTab() ? t('pos', ln.number, sel.head - ln.from + 1, cmView.state.doc.lines) : '';
+  $('#st-path').textContent = activeTab()?.path || '';
+}
+
+/* ---------- views ---------- */
+function setView(v) {
+  state.view = v;
+  LS.set('view', v);
+  $('#panes').dataset.view = v;
+  document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  const tab = activeTab();
+  if (tab && v !== 'editor') preview.setMarkdown(tab.text);
+  if (v === 'preview') state.lastPane = 'preview';
+  if (v === 'editor') state.lastPane = 'editor';
+  updateTableBar();
+}
+document.querySelectorAll('#views button').forEach((b) => {
+  b.innerHTML = VIEW_ICONS[b.dataset.view];
+  b.onclick = () => setView(b.dataset.view);
+});
+
+// proportional scroll sync in split view
+let syncing = false;
+const cmScroller = cmView.scrollDOM;
+const pvScroller = $('#preview-host');
+function syncScroll(from, to) {
+  if (state.view !== 'split' || syncing) return;
+  syncing = true;
+  const r = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
+  to.scrollTop = r * (to.scrollHeight - to.clientHeight);
+  requestAnimationFrame(() => (syncing = false));
+}
+cmScroller.addEventListener('scroll', () => state.lastPane === 'editor' && syncScroll(cmScroller, pvScroller));
+pvScroller.addEventListener('scroll', () => state.lastPane === 'preview' && syncScroll(pvScroller, cmScroller));
+
+/* ---------- tabs ---------- */
+const activeTab = () => state.tabs.find((t) => t.id === state.active) || null;
+
+function saveSession() {
+  LS.set('session', { files: state.tabs.filter((t) => t.path).map((t) => t.path), active: activeTab()?.path || null, folder: state.folder });
+}
+
+function renderTabs() {
+  const el = $('#tabs');
+  el.innerHTML = '';
+  for (const t of state.tabs) {
+    const d = document.createElement('div');
+    d.className = 'tab' + (t.id === state.active ? ' active' : '');
+    d.title = t.path || t.name;
+    d.innerHTML = `<span class="dot">${t.dirty ? '●' : ''}</span><span></span><span class="x">✕</span>`;
+    d.children[1].textContent = t.name;
+    d.onclick = () => switchTab(t.id);
+    d.onauxclick = (e) => e.button === 1 && closeTab(t.id);
+    d.querySelector('.x').onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
+    el.appendChild(d);
+  }
+  $('#panes').classList.toggle('notabs', state.tabs.length === 0);
+  document.title = (activeTab() ? activeTab().name + (activeTab().dirty ? ' ●' : '') + ' - ' : '') + 'Hashmark';
+}
+
+function markDirty(tab) {
+  if (!tab.dirty) { tab.dirty = tab.text !== tab.saved; if (tab.dirty) renderTabs(); }
+  else if (tab.text === tab.saved) { tab.dirty = false; renderTabs(); }
+}
+
+function switchTab(id) {
+  const cur = activeTab();
+  if (cur) { cur.cm = cmView.state; cur.pvScroll = pvScroller.scrollTop; }
+  state.active = id;
+  const tab = activeTab();
+  if (tab) {
+    cmView.setState(tab.cm || createState(tab.text));
+    preview.setMarkdown(tab.text);
+    cmView.focus();
+  } else {
+    cmView.setState(createState(''));
+    preview.setMarkdown('');
+  }
+  renderTabs(); renderOutline(); updateStatus(); markCurrentFile(); saveSession();
+}
+
+async function openPath(p) {
+  const existing = state.tabs.find((t) => t.path === p);
+  if (existing) return switchTab(existing.id);
+  let text;
+  try { text = await api.readFile(p); } catch (e) { alert(t('cantOpen') + p); return; }
+  text = text.replace(/^﻿/, '');
+  const tab = { id: state.nextId++, path: p, name: base(p), text, saved: text, dirty: false, cm: null };
+  // replace an untouched empty untitled tab
+  const cur = activeTab();
+  if (cur && !cur.path && !cur.dirty && cur.text === '') state.tabs.splice(state.tabs.indexOf(cur), 1, tab);
+  else state.tabs.push(tab);
+  state.active = null;
+  switchTab(tab.id);
+}
+
+function newTab() {
+  const tab = { id: state.nextId++, path: null, name: `${t('untitled')}${state.untitled++}`, text: '', saved: '', dirty: false, cm: null };
+  state.tabs.push(tab);
+  switchTab(tab.id);
+}
+
+async function saveTab(tab, as = false) {
+  let p = tab.path;
+  if (!p || as) {
+    p = await api.saveAs(tab.path || tab.name.replace(/[^\w一-鿿-]/g, '_') + '.md');
+    if (!p) return false;
+  }
+  await api.writeFile(p, tab.text);
+  tab.path = p; tab.name = base(p); tab.saved = tab.text; tab.dirty = false;
+  renderTabs(); updateStatus(); saveSession(); markCurrentFile();
+  if (state.folder) refreshTree();
+  return true;
+}
+
+// returns false if the user cancelled
+async function confirmDiscard(tab) {
+  if (!tab.dirty) return true;
+  const r = await api.confirm(t('confirm', tab.name), [t('btnSave'), t('btnDiscard'), t('btnCancel')]);
+  if (r === 0) return saveTab(tab);
+  return r === 1;
+}
+
+async function closeTab(id) {
+  const tab = state.tabs.find((t) => t.id === id);
+  if (!(await confirmDiscard(tab))) return;
+  const i = state.tabs.indexOf(tab);
+  state.tabs.splice(i, 1);
+  if (state.active === id) {
+    state.active = null;
+    switchTab(state.tabs[Math.min(i, state.tabs.length - 1)]?.id ?? null);
+  } else { renderTabs(); saveSession(); }
+}
+
+api.onRequestClose(async () => {
+  for (const t of state.tabs) {
+    if (!(await confirmDiscard(t))) return;
+  }
+  api.quit();
+});
+
+/* ---------- sidebar ---------- */
+document.querySelectorAll('#side-tabs button').forEach((b) => (b.onclick = () => showPanel(b.dataset.panel)));
+function showPanel(name) {
+  document.querySelectorAll('#side-tabs button').forEach((x) => x.classList.toggle('active', x.dataset.panel === name));
+  $('#panel-files').classList.toggle('hidden', name !== 'files');
+  $('#panel-outline').classList.toggle('hidden', name !== 'outline');
+}
+$('#btn-sidebar').onclick = () => $('#sidebar').classList.toggle('collapsed');
+
+/* ---------- file tree ---------- */
+async function buildList(dir) {
+  const ul = document.createElement('ul');
+  let items = [];
+  try { items = await api.readDir(dir); } catch {}
+  for (const it of items) {
+    const li = document.createElement('li');
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.path = it.path;
+    row.textContent = (it.isDir ? '📁 ' : '📄 ') + it.name;
+    li.appendChild(row);
+    if (it.isDir) {
+      let child = null;
+      row.onclick = async () => {
+        if (child) { child.remove(); child = null; row.textContent = '📁 ' + it.name; return; }
+        child = await buildList(it.path);
+        li.appendChild(child);
+        row.textContent = '📂 ' + it.name;
+      };
+    } else row.onclick = () => openPath(it.path);
+    ul.appendChild(li);
+  }
+  return ul;
+}
+
+async function refreshTree() {
+  const panel = $('#panel-files');
+  if (!state.folder) { panel.innerHTML = '<div class="empty">' + t('noFolder') + '</div>'; return; }
+  const wrap = document.createElement('div');
+  wrap.className = 'tree';
+  const head = document.createElement('div');
+  head.className = 'empty';
+  head.textContent = '📂 ' + base(state.folder);
+  head.title = state.folder;
+  wrap.appendChild(head);
+  wrap.appendChild(await buildList(state.folder));
+  panel.innerHTML = '';
+  panel.appendChild(wrap);
+  markCurrentFile();
+}
+function markCurrentFile() {
+  const p = activeTab()?.path;
+  document.querySelectorAll('#panel-files .row').forEach((r) => r.classList.toggle('current', !!p && r.dataset.path === p));
+}
+async function openFolder(dir) {
+  if (!dir) dir = await api.openFolder();
+  if (!dir) return;
+  state.folder = dir;
+  saveSession();
+  await refreshTree();
+  showPanel('files');
+}
+
+/* ---------- outline ---------- */
+function parseHeadings(text) {
+  const out = [];
+  let fence = null;
+  const lines = text.split('\n');
+  lines.forEach((line, i) => {
+    const f = line.match(/^\s{0,3}(```+|~~~+)/);
+    if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; return; }
+    if (fence) return;
+    const m = line.match(/^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (m) out.push({ level: m[1].length, title: m[2] || t('emptyHeading'), line: i + 1, index: out.length });
+  });
+  return out;
+}
+
+let headings = [];
+function renderOutline() {
+  const el = $('#panel-outline');
+  const tab = activeTab();
+  headings = tab ? parseHeadings(tab.text) : [];
+  el.innerHTML = '';
+  if (!headings.length) { el.innerHTML = '<div class="empty">' + t('noHeadings') + '</div>'; return; }
+  const minLevel = Math.min(...headings.map((h) => h.level));
+  for (const h of headings) {
+    const d = document.createElement('div');
+    d.className = 'ol-item';
+    d.style.paddingLeft = 6 + (h.level - minLevel) * 14 + 'px';
+    d.style.fontSize = Math.max(12, 15 - (h.level - 1)) + 'px';
+    d.style.color = `var(--h${h.level})`;
+    d.textContent = h.title;
+    d.title = h.title;
+    d.dataset.line = h.line;
+    d.onclick = () => gotoHeading(h);
+    el.appendChild(d);
+  }
+  highlightOutline();
+}
+function gotoHeading(h) {
+  if (state.view !== 'preview') {
+    const line = cmView.state.doc.line(Math.min(h.line, cmView.state.doc.lines));
+    cmView.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: 4 }) });
+    if (state.view === 'editor') cmView.focus();
+  }
+  if (state.view !== 'editor') preview.scrollToHeading(h.index);
+}
+function highlightOutline() {
+  if (!headings.length) return;
+  const cur = cmView.state.doc.lineAt(cmView.state.selection.main.head).number;
+  let idx = -1;
+  headings.forEach((h, i) => { if (h.line <= cur) idx = i; });
+  document.querySelectorAll('.ol-item').forEach((e, i) => e.classList.toggle('current', i === idx));
+}
+cmView.dom.addEventListener('keyup', highlightOutline);
+cmView.dom.addEventListener('mouseup', highlightOutline);
+
+/* ---------- table bar ---------- */
+const pvMode = () => state.view === 'preview' || (state.view === 'split' && state.lastPane === 'preview');
+function updateTableBar() {
+  document.querySelectorAll('.md-only').forEach((b) => b.classList.toggle('disabled', pvMode()));
+}
+document.querySelectorAll('[data-tb]').forEach((b) => {
+  b.innerHTML = ICONS[b.dataset.tb];
+  b.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus/selection
+  b.onclick = () => {
+    if (!activeTab()) return;
+    const op = b.dataset.tb;
+    if (pvMode()) {
+      const c = preview.editor.chain().focus();
+      switch (op) {
+        case 'insert': c.insertTable({ rows: +$('#tb-rows').value || 3, cols: +$('#tb-cols').value || 3, withHeaderRow: true }).run(); break;
+        case 'addRowAbove': c.addRowBefore().run(); break;
+        case 'addRowBelow': c.addRowAfter().run(); break;
+        case 'delRow': c.deleteRow().run(); break;
+        case 'addColLeft': c.addColumnBefore().run(); break;
+        case 'addColRight': c.addColumnAfter().run(); break;
+        case 'delCol': c.deleteColumn().run(); break;
+        case 'delTable': c.deleteTable().run(); break;
+      }
+    } else if (op === 'insert') insertTable(cmView, Math.max(1, +$('#tb-rows').value || 3), Math.max(1, +$('#tb-cols').value || 3));
+    else tableOp(cmView, op);
+  };
+});
+
+/* ---------- toolbar / shortcuts ---------- */
+$('#btn-new').onclick = newTab;
+$('#btn-open').onclick = async () => { for (const p of await api.openFiles()) await openPath(p); };
+$('#btn-folder').onclick = () => openFolder();
+$('#btn-save').onclick = () => activeTab() && saveTab(activeTab());
+
+window.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  const tab = activeTab();
+  if (k === 's') { e.preventDefault(); tab && saveTab(tab, e.shiftKey); }
+  else if (k === 'o') { e.preventDefault(); e.shiftKey ? openFolder() : $('#btn-open').click(); }
+  else if (k === 'n') { e.preventDefault(); newTab(); }
+  else if (k === 'w') { e.preventDefault(); tab && closeTab(tab.id); }
+  else if (k === 'b') { e.preventDefault(); $('#btn-sidebar').click(); }
+  else if (k === '1') { e.preventDefault(); setView('editor'); }
+  else if (k === '2') { e.preventDefault(); setView('split'); }
+  else if (k === '3') { e.preventDefault(); setView('preview'); }
+  else if (k === 'tab' && state.tabs.length > 1) {
+    e.preventDefault();
+    const i = state.tabs.indexOf(tab);
+    const n = state.tabs.length;
+    switchTab(state.tabs[(i + (e.shiftKey ? n - 1 : 1)) % n].id);
+  }
+});
+
+// drag & drop files
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  for (const f of e.dataTransfer.files) {
+    const p = api.pathForFile(f);
+    if (p) await openPath(p);
+  }
+});
+
+$('#btn-lang').onclick = () => {
+  setLang(getLang() === 'zh' ? 'en' : 'zh');
+  refreshTree(); renderOutline(); updateStatus(); renderTabs();
+};
+
+/* ---------- init ---------- */
+applyStatic();
+(async function init() {
+  setView(state.view);
+  renderTabs();
+  const sess = LS.get('session', {});
+  if (sess.folder) { state.folder = sess.folder; await refreshTree(); } else await refreshTree();
+  const argv = await api.argvFiles();
+  const files = [...(sess.files || []), ...argv];
+  for (const p of files) await openPath(p);
+  const act = state.tabs.find((t) => t.path === (argv.at(-1) || sess.active));
+  if (act) switchTab(act.id);
+  if (!state.tabs.length) newTab();
+})();

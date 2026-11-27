@@ -1,0 +1,43 @@
+const dict = {
+  en: {
+    sidebar: 'Toggle sidebar (Ctrl+B)', new: 'New', newT: 'New (Ctrl+N)', open: 'Open File', openT: 'Open file (Ctrl+O)',
+    folder: 'Open Folder', folderT: 'Open folder (Ctrl+Shift+O)', save: 'Save', saveT: 'Save (Ctrl+S)',
+    theme: 'Toggle light / dark', lang: 'Switch language', table: 'Table', rows: 'Rows', cols: 'Columns',
+    insert: 'Insert table', addRowAbove: 'Insert row above', addRowBelow: 'Insert row below', addColLeft: 'Insert column left', addColRight: 'Insert column right',
+    delRow: 'Delete row', delCol: 'Delete column', delTable: 'Delete table', alignLeft: 'Align left', alignCenter: 'Align center', alignRight: 'Align right',
+    vEditor: 'Editor (Ctrl+1)', vSplit: 'Split (Ctrl+2)', vPreview: 'Preview (Ctrl+3)',
+    files: 'Files', outline: 'Outline', noFolder: 'No folder opened<br>Click "Open Folder"', noHeadings: 'No headings',
+    emptyHeading: '(empty)', untitled: 'Untitled-', cantOpen: 'Cannot open: ',
+    confirm: (n) => `"${n}" has unsaved changes. Save?`, btnSave: 'Save', btnDiscard: "Don't Save", btnCancel: 'Cancel',
+    pos: (l, c, n) => `Ln ${l}, Col ${c}  |  ${n} lines`,
+  },
+  zh: {
+    sidebar: '切換側邊欄 (Ctrl+B)', new: '新增', newT: '新增 (Ctrl+N)', open: '開啟檔案', openT: '開啟檔案 (Ctrl+O)',
+    folder: '開啟資料夾', folderT: '開啟資料夾 (Ctrl+Shift+O)', save: '儲存', saveT: '儲存 (Ctrl+S)',
+    theme: '切換 Light / Dark', lang: '切換語言', table: '表格', rows: '列數', cols: '欄數',
+    insert: '插入表格', addRowAbove: '在上方插入列', addRowBelow: '在下方插入列', addColLeft: '在左側插入欄', addColRight: '在右側插入欄',
+    delRow: '刪除列', delCol: '刪除欄', delTable: '刪除表格', alignLeft: '靠左', alignCenter: '置中', alignRight: '靠右',
+    vEditor: '編輯器 (Ctrl+1)', vSplit: '分割 (Ctrl+2)', vPreview: '預覽 (Ctrl+3)',
+    files: '檔案', outline: '大綱', noFolder: '尚未開啟資料夾<br>按「開啟資料夾」', noHeadings: '沒有標題',
+    emptyHeading: '(空白)', untitled: '未命名-', cantOpen: '無法開啟：',
+    confirm: (n) => `「${n}」尚未儲存，是否儲存？`, btnSave: '儲存', btnDiscard: '不儲存', btnCancel: '取消',
+    pos: (l, c, n) => `行 ${l}，列 ${c}　共 ${n} 行`,
+  },
+};
+
+let lang = 'en';
+lang = window.api?.getSetting('lang') || 'en';
+if (!dict[lang]) lang = 'en';
+
+export const getLang = () => lang;
+export const t = (k, ...a) => { const v = dict[lang][k]; return typeof v === 'function' ? v(...a) : v; };
+export function setLang(l) {
+  lang = l;
+  window.api?.setSetting('lang', l);
+  document.documentElement.lang = l === 'zh' ? 'zh-Hant' : 'en';
+  applyStatic();
+}
+export function applyStatic() {
+  document.querySelectorAll('[data-i18n]').forEach((e) => (e.innerHTML = t(e.dataset.i18n)));
+  document.querySelectorAll('[data-i18n-title]').forEach((e) => (e.title = t(e.dataset.i18nTitle)));
+}

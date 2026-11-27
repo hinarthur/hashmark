@@ -1,0 +1,17 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const settings = ipcRenderer.sendSync('settings:get') || {};
+contextBridge.exposeInMainWorld('api', {
+  getSetting: (k) => settings[k],
+  setSetting: (k, v) => { settings[k] = v; ipcRenderer.sendSync('settings:set', k, v); },
+  openFiles: () => ipcRenderer.invoke('dialog:openFiles'),
+  openFolder: () => ipcRenderer.invoke('dialog:openFolder'),
+  saveAs: (p) => ipcRenderer.invoke('dialog:saveAs', p),
+  readDir: (d) => ipcRenderer.invoke('fs:readDir', d),
+  readFile: (p) => ipcRenderer.invoke('fs:readFile', p),
+  writeFile: (p, c) => ipcRenderer.invoke('fs:writeFile', p, c),
+  confirm: (m, b) => ipcRenderer.invoke('app:confirm', m, b),
+  quit: () => ipcRenderer.invoke('app:quit'),
+  argvFiles: () => ipcRenderer.invoke('app:argvFiles'),
+  onRequestClose: (cb) => ipcRenderer.on('app:request-close', cb),
+  pathForFile: (f) => webUtils.getPathForFile(f),
+});
