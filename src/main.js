@@ -226,6 +226,8 @@ function showPanel(name) {
 $('#btn-sidebar').onclick = () => $('#sidebar').classList.toggle('collapsed');
 
 /* ---------- file tree ---------- */
+const expanded = new Set();
+let selDir = null;
 async function buildList(dir) {
   const ul = document.createElement('ul');
   let items = [];
@@ -239,27 +241,71 @@ async function buildList(dir) {
     li.appendChild(row);
     if (it.isDir) {
       let child = null;
-      row.onclick = async () => {
-        if (child) { child.remove(); child = null; row.textContent = '📁 ' + it.name; return; }
+      const open = async () => {
         child = await buildList(it.path);
         li.appendChild(child);
         row.textContent = '📂 ' + it.name;
+        expanded.add(it.path);
       };
+      row.onclick = async () => {
+        selDir = it.path;
+        document.querySelectorAll('#panel-files .row.seldir').forEach((r) => r.classList.remove('seldir'));
+        row.classList.add('seldir');
+        if (child) { child.remove(); child = null; row.textContent = '📁 ' + it.name; expanded.delete(it.path); return; }
+        await open();
+      };
+      if (expanded.has(it.path)) await open();
+      if (selDir === it.path) row.classList.add('seldir');
     } else row.onclick = () => openPath(it.path);
     ul.appendChild(li);
   }
   return ul;
 }
 
+function addEntry(isDir) {
+  if (!state.folder) return;
+  const target = selDir || state.folder;
+  const wrap = $('#panel-files .tree');
+  if (!wrap || wrap.querySelector('.tree-new')) return;
+  const inp = document.createElement('input');
+  inp.className = 'tree-new';
+  inp.placeholder = t('namePh');
+  wrap.querySelector('.tree-actions').after(inp);
+  inp.focus();
+  let done = false;
+  const finish = async (ok) => {
+    if (done) return;
+    done = true;
+    const name = inp.value;
+    inp.remove();
+    if (!ok || !name.trim()) return;
+    try {
+      const p = await api.createEntry(target, name, isDir);
+      expanded.add(target);
+      await refreshTree();
+      if (!isDir) await openPath(p);
+    } catch { alert(t('createFail')); }
+  };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+}
+
 async function refreshTree() {
   const panel = $('#panel-files');
-  if (!state.folder) { panel.innerHTML = '<div class="empty">' + t('noFolder') + '</div>'; return; }
+  if (!state.folder) { panel.innerHTML = '<div class="empty">' + t('noFolder') + '</div>'; renderRecentInPanel(panel); return; }
   const wrap = document.createElement('div');
   wrap.className = 'tree';
   const head = document.createElement('div');
-  head.className = 'empty';
-  head.textContent = '📂 ' + base(state.folder);
-  head.title = state.folder;
+  head.className = 'tree-actions';
+  const ttl = document.createElement('span');
+  ttl.className = 'ttl';
+  ttl.textContent = '📂 ' + base(state.folder);
+  ttl.title = state.folder;
+  const bf = document.createElement('button');
+  bf.textContent = '📄+'; bf.title = t('addFile'); bf.onmousedown = (e) => e.preventDefault(); bf.onclick = () => addEntry(false);
+  const bd = document.createElement('button');
+  bd.textContent = '📁+'; bd.title = t('addDir'); bd.onmousedown = (e) => e.preventDefault(); bd.onclick = () => addEntry(true);
+  head.append(ttl, bf, bd);
   wrap.appendChild(head);
   wrap.appendChild(await buildList(state.folder));
   panel.innerHTML = '';
@@ -273,11 +319,66 @@ function markCurrentFile() {
 async function openFolder(dir) {
   if (!dir) dir = await api.openFolder();
   if (!dir) return;
+  if (dir !== state.folder) { expanded.clear(); selDir = null; }
   state.folder = dir;
+  pushRecent(dir);
   saveSession();
   await refreshTree();
   showPanel('files');
 }
+
+/* ---------- recent folders ---------- */
+const getRecent = () => LS.get('recentFolders', []);
+function pushRecent(dir) {
+  LS.set('recentFolders', [dir, ...getRecent().filter((d) => d !== dir)].slice(0, 10));
+}
+function renderRecentInPanel(panel) {
+  const list = getRecent();
+  if (!list.length) return;
+  const box = document.createElement('div');
+  box.className = 'recent-menu';
+  box.style.cssText = 'position:static;box-shadow:none;margin:4px;max-width:none';
+  const h = document.createElement('div'); h.className = 'dim'; h.textContent = t('recent'); box.appendChild(h);
+  for (const d of list) {
+    const r = document.createElement('div');
+    r.textContent = '📁 ' + base(d); r.title = d; r.onclick = () => openRecent(d);
+    box.appendChild(r);
+  }
+  panel.appendChild(box);
+}
+async function openRecent(dir) {
+  if (!(await api.exists(dir))) {
+    LS.set('recentFolders', getRecent().filter((d) => d !== dir));
+    alert(t('cantOpen') + dir);
+    return;
+  }
+  openFolder(dir);
+}
+$('#btn-recent').onclick = (e) => {
+  e.stopPropagation();
+  const old = document.querySelector('body > .recent-menu');
+  if (old) { old.remove(); return; }
+  const menu = document.createElement('div');
+  menu.className = 'recent-menu';
+  const list = getRecent();
+  if (!list.length) { const n = document.createElement('div'); n.className = 'dim'; n.textContent = t('noRecent'); menu.appendChild(n); }
+  for (const d of list) {
+    const r = document.createElement('div');
+    r.textContent = '📁 ' + base(d) + '  —  ' + d; r.title = d;
+    r.onclick = () => { menu.remove(); openRecent(d); };
+    menu.appendChild(r);
+  }
+  if (list.length) {
+    menu.appendChild(document.createElement('hr'));
+    const c = document.createElement('div'); c.textContent = t('clearRecent');
+    c.onclick = () => { LS.set('recentFolders', []); menu.remove(); if (!state.folder) refreshTree(); };
+    menu.appendChild(c);
+  }
+  const rc = e.currentTarget.getBoundingClientRect();
+  menu.style.left = rc.left + 'px'; menu.style.top = rc.bottom + 2 + 'px';
+  document.body.appendChild(menu);
+};
+document.addEventListener('click', () => document.querySelector('body > .recent-menu')?.remove());
 
 /* ---------- outline ---------- */
 function parseHeadings(text) {

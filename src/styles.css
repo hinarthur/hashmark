@@ -39,6 +39,19 @@ body.resizing { user-select:none; cursor:col-resize; }
 .panel { flex:1; overflow:auto; padding:6px 4px; }
 .hidden { display:none !important; }
 .empty { color:var(--muted); padding:10px; font-size:13px; }
+.split { display:inline-flex; }
+.split button:first-child { border-top-right-radius:0; border-bottom-right-radius:0; }
+.split button:last-child { border-top-left-radius:0; border-bottom-left-radius:0; border-left:none; padding:3px 6px; }
+.tree-actions { display:flex; align-items:center; gap:4px; padding:0 4px 4px; }
+.tree-actions .ttl { flex:1; color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tree-actions button { padding:2px 6px; }
+.tree-new { width:calc(100% - 8px); margin:2px 4px; box-sizing:border-box; }
+.tree li > .row.seldir { outline:1px solid var(--accent); outline-offset:-1px; }
+.recent-menu { position:fixed; z-index:50; min-width:240px; max-width:480px; background:var(--bg2, var(--bg)); border:1px solid var(--border); border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,.25); padding:4px; font-size:13px; }
+.recent-menu div { padding:4px 8px; border-radius:4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.recent-menu div:hover { background:var(--bg3); }
+.recent-menu .dim { color:var(--muted); cursor:default; }
+.recent-menu hr { border:none; border-top:1px solid var(--border); margin:4px 0; }
 .tree ul { list-style:none; margin:0; padding-left:14px; }
 .tree > ul { padding-left:0; }
 .tree li > .row { padding:2px 6px; border-radius:4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
