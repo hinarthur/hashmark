@@ -12,6 +12,10 @@ const dict = {
     emptyHeading: '(empty)', untitled: 'Untitled-', cantOpen: 'Cannot open: ',
     confirm: (n) => `"${n}" has unsaved changes. Save?`, btnSave: 'Save', btnDiscard: "Don't Save", btnCancel: 'Cancel',
     pos: (l, c, n) => `Ln ${l}, Col ${c}  |  ${n} lines`,
+    conflict: (n) => `"${n}" was modified by another program or computer, and you have unsaved changes.`,
+    btnReload: 'Reload (discard mine)', btnKeep: 'Keep mine',
+    conflictSave: (n) => `"${n}" was modified outside Hashmark since you opened it. Overwrite it with your version?`,
+    btnOverwrite: 'Overwrite', btnReloadDisk: 'Reload from disk',
   },
   zh: {
     sidebar: '切換側邊欄 (Ctrl+\\)', new: '新增', newT: '新增 (Ctrl+N)', open: '開啟檔案', openT: '開啟檔案 (Ctrl+O)',
@@ -26,6 +30,10 @@ const dict = {
     emptyHeading: '(空白)', untitled: '未命名-', cantOpen: '無法開啟：',
     confirm: (n) => `「${n}」尚未儲存，是否儲存？`, btnSave: '儲存', btnDiscard: '不儲存', btnCancel: '取消',
     pos: (l, c, n) => `行 ${l}，列 ${c}　共 ${n} 行`,
+    conflict: (n) => `「${n}」已被其他程式或電腦修改，而你也有尚未儲存的變更。`,
+    btnReload: '重新載入（捨棄我的）', btnKeep: '保留我的',
+    conflictSave: (n) => `「${n}」在你開啟後已被外部修改，要用你的版本覆蓋嗎？`,
+    btnOverwrite: '覆蓋', btnReloadDisk: '重新載入磁碟版本',
   },
 };
 

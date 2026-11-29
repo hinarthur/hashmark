@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   readDir: (d) => ipcRenderer.invoke('fs:readDir', d),
   createEntry: (d, n, isDir) => ipcRenderer.invoke('fs:create', d, n, isDir),
   exists: (p) => ipcRenderer.invoke('fs:exists', p),
+  stat: (p) => ipcRenderer.invoke('fs:stat', p),
   readFile:(p) => ipcRenderer.invoke('fs:readFile', p),
   writeFile: (p, c) => ipcRenderer.invoke('fs:writeFile', p, c),
   confirm: (m, b) => ipcRenderer.invoke('app:confirm', m, b),

@@ -129,10 +129,10 @@ function scheduleAutosave(tab) {
   if (!autosaveBox.checked || !tab.path || !tab.dirty) return;
   autosaveTimers.set(tab.id, setTimeout(async () => {
     if (!autosaveBox.checked || !tab.dirty || !state.tabs.includes(tab)) return;
-    try { await saveTab(tab); } catch (e) { console.error('autosave failed', e); }
+    try { await saveTab(tab, false, true); } catch (e) { console.error('autosave failed', e); }
   }, 1000));
 }
-window.addEventListener('blur', () => state.tabs.forEach((tb) => { if (tb.dirty && tb.path && autosaveBox.checked) saveTab(tb).catch(() => {}); }));
+window.addEventListener('blur', () => state.tabs.forEach((tb) => { if (tb.dirty && tb.path && autosaveBox.checked) saveTab(tb, false, true).catch(() => {}); }));
 
 function markDirty(tab) {
   if (!tab.dirty) { tab.dirty = tab.text !== tab.saved; if (tab.dirty) renderTabs(); }
@@ -162,7 +162,7 @@ async function openPath(p) {
   let text;
   try { text = await api.readFile(p); } catch (e) { alert(t('cantOpen') + p); return; }
   text = text.replace(/^﻿/, '');
-  const tab = { id: state.nextId++, path: p, name: base(p), text, saved: text, dirty: false, cm: null };
+  const tab = { id: state.nextId++, path: p, name: base(p), text, saved: text, dirty: false, cm: null, mtime: (await api.stat(p))?.mtimeMs ?? null };
   // replace an untouched empty untitled tab
   const cur = activeTab();
   if (cur && !cur.path && !cur.dirty && cur.text === '') state.tabs.splice(state.tabs.indexOf(cur), 1, tab);
@@ -177,13 +177,63 @@ function newTab() {
   switchTab(tab.id);
 }
 
-async function saveTab(tab, as = false) {
+/* ---------- external changes (other programs / other computers) ---------- */
+function reloadTab(tab, text, mtime) {
+  tab.saved = text; tab.dirty = false; tab.mtime = mtime;
+  if (tab.id === state.active) {
+    applyExternalText(cmView, text); // minimal diff keeps cursor/scroll; updates tab.text
+    tab.text = text;
+    if (state.view !== 'editor') preview.setMarkdown(text);
+    renderOutline(); updateStatus();
+  } else { tab.text = text; tab.cm = null; }
+  renderTabs();
+}
+
+// Returns true when it is safe to write the tab to disk (no external change, or the user chose to overwrite).
+// fromSave: manual save (asks "overwrite?"); otherwise asks "reload or keep mine?" only when there are local edits.
+async function handleExternal(tab, fromSave = false) {
+  if (!tab.path || tab.checking) return false;
+  tab.checking = true;
+  try {
+    const st = await api.stat(tab.path);
+    if (!st || st.mtimeMs === tab.mtime) return true;
+    let disk;
+    try { disk = (await api.readFile(tab.path)).replace(/^﻿/, ''); } catch { return false; }
+    if (disk === tab.saved) { tab.mtime = st.mtimeMs; return true; } // touched, content identical
+    if (!tab.dirty) { reloadTab(tab, disk, st.mtimeMs); return false; }
+    if (fromSave) {
+      const r = await api.confirm(t('conflictSave', tab.name), [t('btnOverwrite'), t('btnReloadDisk'), t('btnCancel')]);
+      if (r === 0) { tab.mtime = st.mtimeMs; return true; }
+      if (r === 1) reloadTab(tab, disk, st.mtimeMs);
+      return false;
+    }
+    const r = await api.confirm(t('conflict', tab.name), [t('btnReload'), t('btnKeep')]);
+    if (r === 0) reloadTab(tab, disk, st.mtimeMs); else tab.mtime = st.mtimeMs;
+    return false;
+  } finally { tab.checking = false; }
+}
+
+let polling = false;
+async function pollExternal() {
+  if (polling) return;
+  polling = true;
+  try { for (const tab of [...state.tabs]) if (tab.path && state.tabs.includes(tab)) await handleExternal(tab); }
+  finally { polling = false; }
+}
+setInterval(pollExternal, 1500); // polling also works on network shares where fs.watch is unreliable
+window.addEventListener('focus', () => {
+  pollExternal();
+  if (state.folder && !document.querySelector('#panel-files .tree-new')) refreshTree();
+});
+
+async function saveTab(tab, as = false, auto = false) {
   let p = tab.path;
   if (!p || as) {
     p = await api.saveAs(tab.path || tab.name.replace(/[^\w一-鿿-]/g, '_') + '.md');
     if (!p) return false;
-  }
+  } else if (!(await handleExternal(tab, !auto))) return false;
   await api.writeFile(p, tab.text);
+  tab.mtime = (await api.stat(p))?.mtimeMs ?? null;
   tab.path = p; tab.name = base(p); tab.saved = tab.text; tab.dirty = false;
   renderTabs(); updateStatus(); saveSession(); markCurrentFile();
   if (state.folder) refreshTree();

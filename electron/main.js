@@ -64,6 +64,9 @@ ipcMain.handle('fs:create', async (_e, dir, name, isDir) => {
   return p;
 });
 ipcMain.handle('fs:exists', (_e, p) => fs.existsSync(p));
+ipcMain.handle('fs:stat', async (_e, p) => {
+  try { const s = await fs.promises.stat(p); return { mtimeMs: s.mtimeMs, size: s.size }; } catch { return null; }
+});
 ipcMain.handle('fs:readFile',(_e, p) => fs.promises.readFile(p, 'utf8'));
 ipcMain.handle('fs:writeFile', async (_e, p, content) => { await fs.promises.writeFile(p, content, 'utf8'); return true; });
 ipcMain.handle('app:confirm', async (_e, message, buttons) => {
