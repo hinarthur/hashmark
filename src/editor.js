@@ -5,6 +5,62 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { syntaxHighlighting, HighlightStyle, indentOnInput } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
+import { search, searchKeymap, SearchQuery, setSearchQuery, getSearchQuery, findNext, findPrevious, replaceNext, replaceAll, closeSearchPanel } from '@codemirror/search';
+import { t as tr } from './i18n.js';
+
+// Custom (localised) find & replace panel.
+function createSearchPanel(view) {
+  const dom = document.createElement('div');
+  dom.className = 'find-panel';
+  const q = getSearchQuery(view.state);
+  const mk = (tag, props) => Object.assign(document.createElement(tag), props);
+  const findIn = mk('input', { placeholder: tr('find'), value: q.search, spellcheck: false });
+  const repIn = mk('input', { placeholder: tr('replaceWith'), value: q.replace, spellcheck: false });
+  const opts = { caseSensitive: q.caseSensitive, regexp: q.regexp, wholeWord: q.wholeWord };
+  const toggles = [['caseSensitive', 'Aa', 'matchCase'], ['wholeWord', 'ab', 'wholeWord'], ['regexp', '.*', 'regex']].map(([k, label, tip]) => {
+    const b = mk('button', { textContent: label, title: tr(tip), className: 'tgl' + (opts[k] ? ' active' : '') });
+    b.onclick = () => { opts[k] = !opts[k]; b.classList.toggle('active', opts[k]); commit(); findIn.focus(); };
+    return b;
+  });
+  const btn = (text, title, fn) => mk('button', { textContent: text, title, onclick: () => { commit(); fn(view); } });
+  const count = mk('span', { className: 'find-count' });
+  function commit() {
+    const query = new SearchQuery({ search: findIn.value, replace: repIn.value, ...opts });
+    if (!query.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(query) });
+    updateCount(query);
+  }
+  function updateCount(query = getSearchQuery(view.state)) {
+    findIn.classList.toggle('bad', !!findIn.value && !query.valid);
+    if (!findIn.value || !query.valid) { count.textContent = ''; return; }
+    let n = 0;
+    const cur = query.getCursor(view.state);
+    for (let r = cur.next(); !r.done && n < 10000; r = cur.next()) n++;
+    count.textContent = n >= 10000 ? '10000+' : String(n);
+  }
+  const key = (fn) => (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); commit(); (e.shiftKey ? findPrevious : fn)(view); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeSearchPanel(view); view.focus(); }
+  };
+  findIn.onkeydown = key(findNext);
+  repIn.onkeydown = key(replaceNext);
+  findIn.oninput = repIn.oninput = commit;
+  const row1 = mk('div', { className: 'find-row' });
+  row1.append(findIn, ...toggles, btn('↑', tr('findPrev'), findPrevious), btn('↓', tr('findNext'), findNext), count);
+  const row2 = mk('div', { className: 'find-row' });
+  row2.append(repIn, btn(tr('replace'), tr('replace'), replaceNext), btn(tr('replaceAll'), tr('replaceAll'), replaceAll),
+    mk('button', { textContent: '✕', title: tr('close'), onclick: () => { closeSearchPanel(view); view.focus(); } }));
+  dom.append(row1, row2);
+  return {
+    dom,
+    top: true,
+    mount() { findIn.focus(); findIn.select(); updateCount(); },
+    update(u) {
+      const query = getSearchQuery(u.state);
+      if (query.search !== findIn.value && document.activeElement !== findIn) findIn.value = query.search;
+      if (u.docChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(setSearchQuery)))) updateCount(query);
+    },
+  };
+}
 
 // Toggle an inline wrapper (e.g. ** for bold) around the selection.
 function toggleWrap(open, close = open) {
@@ -82,7 +138,8 @@ export function createState(doc, extra = []) {
       EditorView.lineWrapping,
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(style),
-      keymap.of([...formatKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
+      search({ top: true, createPanel: createSearchPanel }),
+      keymap.of([...formatKeymap, ...searchKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
       ...extra,
     ],
   });

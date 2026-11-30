@@ -1,6 +1,6 @@
 {
   "name": "hashmark",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "description": "Hashmark - Markdown editor",
   "author": "hinarthur",
   "main": "electron/main.js",
@@ -38,6 +38,7 @@
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.2",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",

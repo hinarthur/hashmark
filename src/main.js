@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view';
+import { openSearchPanel } from '@codemirror/search';
 import { createState, applyExternalText, External } from './editor.js';
 import { createPreview } from './preview.js';
 import { insertTable, tableOp } from './table.js';
@@ -81,18 +82,31 @@ document.querySelectorAll('#views button').forEach((b) => {
 });
 
 // proportional scroll sync in split view
-let syncing = false;
+// The pane under the pointer (wheel / drag) drives the other one, and the
+// echo scroll event on the driven pane is ignored by comparing positions,
+// so no scroll events are dropped (a frame-long lock made the follower lag).
 const cmScroller = cmView.scrollDOM;
 const pvScroller = $('#preview-host');
-function syncScroll(from, to) {
-  if (state.view !== 'split' || syncing) return;
-  syncing = true;
-  const r = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
-  to.scrollTop = r * (to.scrollHeight - to.clientHeight);
-  requestAnimationFrame(() => (syncing = false));
+let driver = null;
+const echo = new Map();
+for (const [el, name] of [[cmScroller, 'editor'], [pvScroller, 'preview']]) {
+  for (const ev of ['wheel', 'pointerdown', 'touchstart']) el.addEventListener(ev, () => (driver = name), { passive: true });
 }
-cmScroller.addEventListener('scroll', () => state.lastPane === 'editor' && syncScroll(cmScroller, pvScroller));
-pvScroller.addEventListener('scroll', () => state.lastPane === 'preview' && syncScroll(pvScroller, cmScroller));
+function syncScroll(from, to) {
+  if (state.view !== 'split') return;
+  const r = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
+  const target = Math.round(r * (to.scrollHeight - to.clientHeight));
+  if (Math.abs(to.scrollTop - target) < 1) return;
+  echo.set(to, target);
+  to.scrollTop = target;
+}
+function onScroll(el, other, name) {
+  const e = echo.get(el);
+  if (e !== undefined) { echo.delete(el); if (Math.abs(el.scrollTop - e) < 2) return; }
+  if ((driver || state.lastPane) === name) syncScroll(el, other);
+}
+cmScroller.addEventListener('scroll', () => onScroll(cmScroller, pvScroller, 'editor'), { passive: true });
+pvScroller.addEventListener('scroll', () => onScroll(pvScroller, cmScroller, 'preview'), { passive: true });
 
 /* ---------- tabs ---------- */
 const activeTab = () => state.tabs.find((t) => t.id === state.active) || null;
@@ -703,6 +717,13 @@ $('#btn-open').onclick = async () => { for (const p of await api.openFiles()) aw
 $('#btn-folder').onclick = () => openFolder();
 $('#btn-save').onclick = () => activeTab() && saveTab(activeTab());
 
+function openFind() {
+  if (!activeTab()) return;
+  if (state.view === 'preview') setView('split'); // search runs on the markdown source
+  openSearchPanel(cmView);
+}
+$('#btn-find').onclick = openFind;
+
 window.addEventListener('keydown', (e) => {
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
@@ -710,6 +731,10 @@ window.addEventListener('keydown', (e) => {
   if (k === 's') { e.preventDefault(); tab && saveTab(tab, e.shiftKey); }
   else if (k === 'o') { e.preventDefault(); e.shiftKey ? openFolder() : $('#btn-open').click(); }
   else if (k === 'n') { e.preventDefault(); newTab(); }
+  else if ((k === 'f' || k === 'h') && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    openFind();
+  }
   else if (k === 'w') { e.preventDefault(); tab && closeTab(tab.id); }
   else if (k === '\\') { e.preventDefault(); $('#btn-sidebar').click(); }
   else if (k === '1') { e.preventDefault(); setView('editor'); }

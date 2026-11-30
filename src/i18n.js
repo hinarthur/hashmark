@@ -16,6 +16,8 @@ const dict = {
     btnReload: 'Reload (discard mine)', btnKeep: 'Keep mine',
     conflictSave: (n) => `"${n}" was modified outside Hashmark since you opened it. Overwrite it with your version?`,
     btnOverwrite: 'Overwrite', btnReloadDisk: 'Reload from disk',
+    findT: 'Find & Replace (Ctrl+F)', find: 'Find', replaceWith: 'Replace with', replace: 'Replace', replaceAll: 'Replace all', findPrev: 'Previous (Shift+Enter)', findNext: 'Next (Enter)',
+    matchCase: 'Match case', wholeWord: 'Whole word', regex: 'Regular expression', close: 'Close',
   },
   zh: {
     sidebar: '切換側邊欄 (Ctrl+\\)', new: '新增', newT: '新增 (Ctrl+N)', open: '開啟檔案', openT: '開啟檔案 (Ctrl+O)',
@@ -34,6 +36,8 @@ const dict = {
     btnReload: '重新載入（捨棄我的）', btnKeep: '保留我的',
     conflictSave: (n) => `「${n}」在你開啟後已被外部修改，要用你的版本覆蓋嗎？`,
     btnOverwrite: '覆蓋', btnReloadDisk: '重新載入磁碟版本',
+    findT: '尋找與取代 (Ctrl+F)', find: '尋找', replaceWith: '取代為', replace: '取代', replaceAll: '全部取代', findPrev: '上一個 (Shift+Enter)', findNext: '下一個 (Enter)',
+    matchCase: '區分大小寫', wholeWord: '全字比對', regex: '正規表示式', close: '關閉',
   },
 };
 
