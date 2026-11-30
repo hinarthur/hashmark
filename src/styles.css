@@ -45,6 +45,11 @@ body.resizing { user-select:none; cursor:col-resize; }
 .tree-actions { display:flex; align-items:center; gap:4px; padding:0 4px 4px; }
 .tree-actions .ttl { flex:1; color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tree-actions button { padding:2px 6px; }
+.rename-input { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--accent); border-radius:3px; padding:0 3px; min-width:80px; width:calc(100% - 4px); box-sizing:border-box; }
+.renaming { display:flex !important; align-items:center; overflow:visible !important; text-overflow:clip !important; }
+.renaming .rename-input { flex:1; min-width:0; width:auto; }
+.tab .renaming .rename-input { width:140px; flex:none; }
+.tab .rename-input { width:140px; }
 .tree-new { width:calc(100% - 8px); margin:2px 4px; box-sizing:border-box; }
 .tree li > .row.seldir { outline:1px solid var(--accent); outline-offset:-1px; }
 .recent-menu { position:fixed; z-index:50; min-width:240px; max-width:480px; background:var(--bg2, var(--bg)); border:1px solid var(--border); border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,.25); padding:4px; font-size:13px; }
@@ -60,6 +65,12 @@ body.resizing { user-select:none; cursor:col-resize; }
 .ol-item { padding:2px 6px; border-radius:4px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ol-item:hover { background:var(--bg3); }
 .ol-item.current { background:var(--sel); }
+.ol-arrow { display:inline-block; width:14px; text-align:center; font-size:10px; color:var(--fg2, #888); }
+.ol-arrow.open::before { content:'▼'; cursor:pointer; }
+.ol-arrow.folded::before { content:'▶'; cursor:pointer; }
+.ol-item.dragging { opacity:.4; }
+.ol-item.drop-before { box-shadow:0 -2px 0 var(--accent); }
+.ol-item.drop-after { box-shadow:0 2px 0 var(--accent); }
 #content { flex:1; display:flex; flex-direction:column; min-width:0; }
 #tabs { display:flex; background:var(--bg2); border-bottom:1px solid var(--border); overflow-x:auto; min-height:32px; }
 .tab { display:flex; align-items:center; gap:6px; padding:5px 10px; border-right:1px solid var(--border); cursor:pointer; white-space:nowrap; color:var(--muted); }

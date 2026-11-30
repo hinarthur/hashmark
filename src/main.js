@@ -3,7 +3,7 @@ import { createState, applyExternalText, External } from './editor.js';
 import { createPreview } from './preview.js';
 import { insertTable, tableOp } from './table.js';
 import { ICONS, VIEW_ICONS } from './icons.js';
-import { t, setLang, getLang, applyStatic } from './i18n.js';
+import { t, t as tr, setLang, getLang, applyStatic } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 const api = window.api;
@@ -101,7 +101,55 @@ function saveSession() {
   LS.set('session', { files: state.tabs.filter((t) => t.path).map((t) => t.path), active: activeTab()?.path || null, folder: state.folder });
 }
 
+/* ---------- inline rename ---------- */
+function inlineRename(host, oldPath, prefix, onEnd) {
+  const oldName = base(oldPath);
+  const inp = document.createElement('input');
+  inp.className = 'rename-input';
+  inp.value = oldName;
+  host.textContent = '';
+  host.classList.add('renaming');
+  if (prefix) { const pf = document.createElement('span'); pf.textContent = prefix; pf.style.flex = 'none'; host.appendChild(pf); }
+  host.appendChild(inp);
+  for (const ev of ['click', 'dblclick', 'mousedown', 'auxclick']) inp.addEventListener(ev, (e) => e.stopPropagation());
+  inp.focus();
+  const dot = oldName.lastIndexOf('.');
+  inp.setSelectionRange(0, dot > 0 ? dot : oldName.length);
+  let done = false;
+  const t0 = Date.now();
+  const finish = async (ok) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim();
+    inp.remove();
+    if (ok && v && v !== oldName) {
+      try { await renamePath(oldPath, v); } catch { alert(t('renameFail')); }
+    }
+    onEnd();
+  };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); };
+  // the click that opened the file/tab may steal focus right after we start; take it back
+  inp.onblur = () => {
+    if (!done && Date.now() - t0 < 500) { setTimeout(() => { if (!done) inp.focus(); }, 0); return; }
+    finish(true);
+  };
+}
+async function renamePath(oldPath, newName) {
+  const np = await api.renameEntry(oldPath, newName);
+  const sepIn = (p) => p.startsWith(oldPath + '\\') || p.startsWith(oldPath + '/');
+  for (const tb of state.tabs) {
+    if (!tb.path) continue;
+    if (tb.path === oldPath) { tb.path = np; tb.name = base(np); }
+    else if (sepIn(tb.path)) tb.path = np + tb.path.slice(oldPath.length);
+  }
+  const moved = [...expanded].filter((p) => p === oldPath || sepIn(p));
+  for (const p of moved) { expanded.delete(p); expanded.add(np + p.slice(oldPath.length)); }
+  if (selDir && (selDir === oldPath || sepIn(selDir))) selDir = np + selDir.slice(oldPath.length);
+  saveSession();
+}
+
 function renderTabs() {
+  if (document.querySelector('#tabs .rename-input')) return;
   const el = $('#tabs');
   el.innerHTML = '';
   for (const t of state.tabs) {
@@ -112,6 +160,8 @@ function renderTabs() {
     d.children[1].textContent = t.name;
     d.onclick = () => switchTab(t.id);
     d.onauxclick = (e) => e.button === 1 && closeTab(t.id);
+    d.ondblclick = () => startTabRename(t);
+    d.oncontextmenu = (e) => { e.preventDefault(); if (t.path) showCtxMenu(e, [[tr('rename'), () => startTabRename(t)]]); };
     d.querySelector('.x').onclick = (e) => { e.stopPropagation(); closeTab(t.id); };
     el.appendChild(d);
   }
@@ -278,6 +328,43 @@ $('#btn-sidebar').onclick = () => $('#sidebar').classList.toggle('collapsed');
 /* ---------- file tree ---------- */
 const expanded = new Set();
 let selDir = null;
+let treeSel = null, treeFocus = false; // last clicked tree path / whether the tree was the last thing clicked
+document.addEventListener('mousedown', (e) => { treeFocus = !!e.target.closest?.('#panel-files'); }, true);
+function startRowRename(row, it) {
+  if (row.querySelector('.rename-input')) return;
+  const txt = row.textContent;
+  inlineRename(row, it.path, txt.slice(0, txt.length - it.name.length), () => { renderTabs(); refreshTree(); });
+}
+function startTabRename(tab) {
+  if (!tab?.path) return;
+  const i = state.tabs.indexOf(tab);
+  const host = $('#tabs').children[i]?.children[1];
+  if (host) inlineRename(host, tab.path, '', () => { renderTabs(); markCurrentFile(); if (state.folder) refreshTree(); });
+}
+function showCtxMenu(e, items) {
+  document.querySelector('body > .recent-menu')?.remove();
+  const menu = document.createElement('div');
+  menu.className = 'recent-menu';
+  menu.style.minWidth = '120px';
+  for (const [label, fn] of items) {
+    const c = document.createElement('div');
+    c.textContent = label;
+    c.onclick = () => setTimeout(fn, 0);
+    menu.appendChild(c);
+  }
+  menu.style.left = Math.min(e.clientX, innerWidth - 140) + 'px';
+  menu.style.top = e.clientY + 'px';
+  document.body.appendChild(menu);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'F2' || e.target.closest?.('.rename-input')) return;
+  e.preventDefault();
+  if (treeFocus && treeSel) {
+    const row = [...document.querySelectorAll('#panel-files .row')].find((r) => r.dataset.path === treeSel);
+    if (row) { row.ondblclick(); return; }
+  }
+  startTabRename(activeTab());
+});
 async function buildList(dir) {
   const ul = document.createElement('ul');
   let items = [];
@@ -289,6 +376,13 @@ async function buildList(dir) {
     row.dataset.path = it.path;
     row.textContent = (it.isDir ? '📁 ' : '📄 ') + it.name;
     li.appendChild(row);
+    row.ondblclick = () => startRowRename(row, it);
+    row.oncontextmenu = (e) => {
+      e.preventDefault();
+      treeSel = it.path; treeFocus = true;
+      showCtxMenu(e, [[t('rename'), () => startRowRename(row, it)]]);
+    };
+    row.addEventListener('mousedown', () => { treeSel = it.path; });
     if (it.isDir) {
       let child = null;
       const open = async () => {
@@ -342,6 +436,7 @@ function addEntry(isDir) {
 
 async function refreshTree() {
   const panel = $('#panel-files');
+  if (panel.querySelector('.rename-input')) return;
   if (!state.folder) { panel.innerHTML = '<div class="empty">' + t('noFolder') + '</div>'; renderRecentInPanel(panel); return; }
   const wrap = document.createElement('div');
   wrap.className = 'tree';
@@ -446,6 +541,7 @@ function parseHeadings(text) {
 }
 
 let headings = [];
+const collapsed = new Set(); // keys of folded headings
 function renderOutline() {
   const el = $('#panel-outline');
   const tab = activeTab();
@@ -453,19 +549,103 @@ function renderOutline() {
   el.innerHTML = '';
   if (!headings.length) { el.innerHTML = '<div class="empty">' + t('noHeadings') + '</div>'; return; }
   const minLevel = Math.min(...headings.map((h) => h.level));
+  const seen = {};
+  let hideLevel = null;
   for (const h of headings) {
+    const k = h.level + '|' + h.title;
+    seen[k] = (seen[k] || 0) + 1;
+    h.key = k + '|' + seen[k];
+    if (hideLevel !== null) {
+      if (h.level > hideLevel) continue;
+      hideLevel = null;
+    }
+    const hasKids = headings[h.index + 1] && headings[h.index + 1].level > h.level;
+    const folded = hasKids && collapsed.has(h.key);
+    if (folded) hideLevel = h.level;
     const d = document.createElement('div');
     d.className = 'ol-item';
     d.style.paddingLeft = 6 + (h.level - minLevel) * 14 + 'px';
     d.style.fontSize = Math.max(12, 15 - (h.level - 1)) + 'px';
     d.style.color = `var(--h${h.level})`;
-    d.textContent = h.title;
+    const arrow = document.createElement('span');
+    arrow.className = 'ol-arrow' + (hasKids ? (folded ? ' folded' : ' open') : '');
+    arrow.onclick = (e) => {
+      e.stopPropagation();
+      if (!hasKids) return;
+      if (collapsed.has(h.key)) collapsed.delete(h.key); else collapsed.add(h.key);
+      renderOutline();
+    };
+    arrow.draggable = false;
+    d.append(arrow, document.createTextNode(h.title));
     d.title = h.title;
     d.dataset.line = h.line;
+    d.dataset.idx = h.index;
     d.onclick = () => gotoHeading(h);
+    d.draggable = true;
+    d.ondragstart = (e) => { dragIdx = h.index; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', h.title); d.classList.add('dragging'); };
+    d.ondragend = () => { dragIdx = -1; clearDropMarks(); d.classList.remove('dragging'); };
+    d.ondragover = (e) => {
+      if (dragIdx < 0) return;
+      const pos = dropPos(h.index, e, d);
+      clearDropMarks();
+      if (pos == null) return;
+      e.preventDefault();
+      d.classList.add(pos === 'before' ? 'drop-before' : 'drop-after');
+    };
+    d.ondragleave = () => d.classList.remove('drop-before', 'drop-after');
+    d.ondrop = (e) => {
+      e.preventDefault();
+      const pos = dropPos(h.index, e, d);
+      clearDropMarks();
+      if (pos != null) moveSection(dragIdx, h.index, pos);
+      dragIdx = -1;
+    };
     el.appendChild(d);
   }
   highlightOutline();
+}
+let dragIdx = -1;
+function clearDropMarks() {
+  document.querySelectorAll('.ol-item').forEach((e) => e.classList.remove('drop-before', 'drop-after'));
+}
+// 0-based line range [start, end) of the section headed by headings[i]
+function sectionRange(i, totalLines) {
+  const h = headings[i];
+  let end = totalLines;
+  for (let j = i + 1; j < headings.length; j++) {
+    if (headings[j].level <= h.level) { end = headings[j].line - 1; break; }
+  }
+  return [h.line - 1, end];
+}
+function dropPos(targetIdx, e, el) {
+  const total = cmView.state.doc.lines;
+  const [s, en] = sectionRange(dragIdx, total);
+  const tl = headings[targetIdx].line - 1;
+  if (tl >= s && tl < en) return null; // inside own section
+  const r = el.getBoundingClientRect();
+  const pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+  const ins = pos === 'before' ? tl : sectionRange(targetIdx, total)[1];
+  if (ins === s || ins === en) return null; // no-op
+  return pos;
+}
+function moveSection(from, to, pos) {
+  const doc = cmView.state.doc;
+  const lines = doc.toString().split('\n');
+  const [s, en] = sectionRange(from, lines.length);
+  const ins = pos === 'before' ? headings[to].line - 1 : sectionRange(to, lines.length)[1];
+  if ((ins >= s && ins <= en)) return;
+  const moved = lines.slice(s, en);
+  const rest = lines.slice(0, s).concat(lines.slice(en));
+  const at = ins > s ? ins - (en - s) : ins;
+  rest.splice(at, 0, ...moved);
+  const next = rest.join('\n');
+  const old = doc.toString();
+  let a = 0;
+  while (a < old.length && a < next.length && old[a] === next[a]) a++;
+  let b = old.length, c = next.length;
+  while (b > a && c > a && old[b - 1] === next[c - 1]) { b--; c--; }
+  cmView.dispatch({ changes: { from: a, to: b, insert: next.slice(a, c) } });
+  if (state.view !== 'editor') preview.setMarkdown(activeTab().text);
 }
 function gotoHeading(h) {
   if (state.view !== 'preview') {
@@ -480,7 +660,11 @@ function highlightOutline() {
   const cur = cmView.state.doc.lineAt(cmView.state.selection.main.head).number;
   let idx = -1;
   headings.forEach((h, i) => { if (h.line <= cur) idx = i; });
-  document.querySelectorAll('.ol-item').forEach((e, i) => e.classList.toggle('current', i === idx));
+  const items = [...document.querySelectorAll('.ol-item')];
+  // if the current heading is hidden inside a folded section, mark the nearest visible one before it
+  let shown = -1;
+  items.forEach((e) => { if (+e.dataset.idx <= idx) shown = +e.dataset.idx; });
+  items.forEach((e) => e.classList.toggle('current', +e.dataset.idx === shown));
 }
 cmView.dom.addEventListener('keyup', highlightOutline);
 cmView.dom.addEventListener('mouseup', highlightOutline);
@@ -553,6 +737,8 @@ $('#btn-lang').onclick = () => {
   setLang(getLang() === 'zh' ? 'en' : 'zh');
   refreshTree(); renderOutline(); updateStatus(); renderTabs();
 };
+
+$('#btn-about').onclick = () => window.api.about('Hashmark', 'Markdown editor', t('btnOk'));
 
 /* ---------- init ---------- */
 applyStatic();

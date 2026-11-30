@@ -63,6 +63,17 @@ ipcMain.handle('fs:create', async (_e, dir, name, isDir) => {
   if (isDir) await fs.promises.mkdir(p); else await fs.promises.writeFile(p, '', 'utf8');
   return p;
 });
+ipcMain.handle('fs:rename', async (_e, oldPath, name) => {
+  name = String(name || '').trim();
+  if (!name || /[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw new Error('invalid name');
+  const st = await fs.promises.stat(oldPath);
+  if (!st.isDirectory() && !/\.[^.]+$/.test(name)) name += '.md';
+  const p = path.join(path.dirname(oldPath), name);
+  const caseOnly = p.toLowerCase() === oldPath.toLowerCase();
+  if (!caseOnly && fs.existsSync(p)) throw new Error('exists');
+  await fs.promises.rename(oldPath, p);
+  return p;
+});
 ipcMain.handle('fs:exists', (_e, p) => fs.existsSync(p));
 ipcMain.handle('fs:stat', async (_e, p) => {
   try { const s = await fs.promises.stat(p); return { mtimeMs: s.mtimeMs, size: s.size }; } catch { return null; }
@@ -74,6 +85,9 @@ ipcMain.handle('app:confirm', async (_e, message, buttons) => {
     type: 'question', buttons: buttons || ['Save', "Don't Save", 'Cancel'], defaultId: 0, cancelId: 2, message,
   });
   return r.response; // 0 save, 1 discard, 2 cancel
+});
+ipcMain.handle('app:about', async (_e, title, detail, ok) => {
+  await dialog.showMessageBox(win, { type: 'info', buttons: [ok || 'OK'], title, message: `Hashmark ${app.getVersion()}`, detail });
 });
 ipcMain.handle('app:quit', () => { forceClose = true; win.close(); });
 ipcMain.handle('app:argvFiles', () => process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => MD_EXT.test(a) && fs.existsSync(a)));
