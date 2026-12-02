@@ -91,6 +91,14 @@ function toggleWrap(open, close = open) {
     return true;
   };
 }
+export const FORMATS = {
+  bold: toggleWrap('**'),
+  italic: toggleWrap('*'),
+  underline: toggleWrap('<u>', '</u>'),
+  strike: toggleWrap('~~'),
+  sup: toggleWrap('<sup>', '</sup>'),
+  sub: toggleWrap('<sub>', '</sub>'),
+};
 const formatKeymap = [
   { key: 'Mod-b', run: toggleWrap('**') },
   { key: 'Mod-i', run: toggleWrap('*') },

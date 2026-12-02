@@ -2,6 +2,8 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import { TaskList, TaskItem } from '@tiptap/extension-list';
+import Superscript from '@tiptap/extension-superscript';
+import Subscript from '@tiptap/extension-subscript';
 import { Markdown } from 'tiptap-markdown';
 
 // Always serialize tables as GFM. The stock serializer falls back to "[table]"
@@ -54,6 +56,7 @@ export function createPreview(host, onChange) {
       StarterKit.configure({ link: { openOnClick: false } }),
       SafeTable.configure({ resizable: false }),
       TableRow, TableHeader, TableCell,
+      Superscript, Subscript,
       TaskList, TaskItem.configure({ nested: true }),
       Markdown.configure({ html: true, tightLists: true, bulletListMarker: '-', linkify: true, breaks: false }),
     ],

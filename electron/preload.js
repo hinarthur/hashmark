@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 const settings = ipcRenderer.sendSync('settings:get') || {};
 contextBridge.exposeInMainWorld('api', {
   getSetting: (k) => settings[k],
@@ -18,5 +18,6 @@ contextBridge.exposeInMainWorld('api', {
   quit: () => ipcRenderer.invoke('app:quit'),
   argvFiles: () => ipcRenderer.invoke('app:argvFiles'),
   onRequestClose: (cb) => ipcRenderer.on('app:request-close', cb),
+  setZoom: (f) => webFrame.setZoomFactor(f),
   pathForFile: (f) => webUtils.getPathForFile(f),
 });

@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { openSearchPanel } from '@codemirror/search';
-import { createState, applyExternalText, External } from './editor.js';
+import { createState, applyExternalText, External, FORMATS } from './editor.js';
 import { createPreview } from './preview.js';
 import { insertTable, tableOp } from './table.js';
 import { ICONS, VIEW_ICONS } from './icons.js';
@@ -724,6 +724,54 @@ function openFind() {
 }
 $('#btn-find').onclick = openFind;
 
+let zoom = 1;
+function setZoom(z) {
+  zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100));
+  api.setZoom(zoom);
+  $('#btn-zreset').textContent = Math.round(zoom * 100) + '%';
+  LS.set('zoom', zoom);
+}
+setZoom(+LS.get('zoom', 1) || 1);
+$('#btn-zin').onclick = () => setZoom(zoom + 0.1);
+$('#btn-zout').onclick = () => setZoom(zoom - 0.1);
+$('#btn-zreset').onclick = () => setZoom(1);
+window.addEventListener('keydown', (e) => {
+  if (!e.ctrlKey || e.altKey) return;
+  if (e.key === '=' || e.key === '+') { e.preventDefault(); setZoom(zoom + 0.1); }
+  else if (e.key === '-') { e.preventDefault(); setZoom(zoom - 0.1); }
+  else if (e.key === '0') { e.preventDefault(); setZoom(1); }
+});
+window.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  setZoom(zoom + (e.deltaY < 0 ? 0.1 : -0.1));
+}, { passive: false });
+
+const lhSel = $('#lh-sel');
+[1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0].forEach((v) => lhSel.add(new Option('↕ ' + v, v)));
+const setLH = (v) => { document.documentElement.style.setProperty('--lh', v); lhSel.value = v; LS.set('lineHeight', v); };
+setLH(String(LS.get('lineHeight', '1.4')));
+if (!lhSel.value) setLH('1.4');
+lhSel.onchange = () => { setLH(lhSel.value); cmView.requestMeasure(); };
+
+// Ctrl+Shift+X: strikethrough in either pane (capture so CodeMirror/Tiptap don't also handle it)
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyX') {
+    e.preventDefault(); e.stopPropagation();
+    document.querySelector('[data-fmt="strike"]').click();
+  }
+}, true);
+
+const PV_FMT ={ bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', sup: 'toggleSuperscript', sub: 'toggleSubscript' };
+document.querySelectorAll('[data-fmt]').forEach((b) => {
+  b.addEventListener('mousedown', (e) => e.preventDefault()); // keep selection
+  b.onclick = () => {
+    if (!activeTab()) return;
+    if (pvMode()) preview.editor.chain().focus()[PV_FMT[b.dataset.fmt]]().run();
+    else { FORMATS[b.dataset.fmt](cmView); cmView.focus(); }
+  };
+});
+
 window.addEventListener('keydown', (e) => {
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
@@ -777,6 +825,7 @@ applyStatic();
   for (const p of files) await openPath(p);
   const act = state.tabs.find((t) => t.path === (argv.at(-1) || sess.active));
   if (act) switchTab(act.id);
+  showPanel(state.tabs.some((t) => t.path && /\.(md|markdown)$/i.test(t.path)) ? 'outline' : 'files');
   if (!state.tabs.length) newTab();
 })();
 
