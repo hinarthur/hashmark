@@ -91,7 +91,138 @@ function toggleWrap(open, close = open) {
     return true;
   };
 }
+// Toggle a list marker (bullet / numbered / task) on every line touched by the selection.
+// Switching between list kinds replaces the existing marker instead of stacking.
+const LIST_KINDS = {
+  bullet: { re: /^(\s*)[-*+] (?!\[[ xX]\] )/, make: () => '- ' },
+  ordered: { re: /^(\s*)\d+[.)] /, make: (i) => `${i + 1}. ` },
+  task: { re: /^(\s*)[-*+] \[[ xX]\] /, make: () => '- [ ] ' },
+};
+const ANY_LIST = /^(\s*)(?:[-*+] \[[ xX]\] |[-*+] |\d+[.)] )/;
+function toggleList(kind) {
+  const { re, make } = LIST_KINDS[kind];
+  return (view) => {
+    const { state } = view;
+    const lines = [];
+    const seen = new Set();
+    for (const r of state.selection.ranges) {
+      const last = state.doc.lineAt(r.to).number;
+      for (let n = state.doc.lineAt(r.from).number; n <= last; n++) {
+        if (!seen.has(n)) { seen.add(n); lines.push(state.doc.line(n)); }
+      }
+    }
+    const nonEmpty = lines.filter((l) => l.text.trim() !== '');
+    const targets = nonEmpty.length ? nonEmpty : lines;
+    const all = nonEmpty.length > 0 && nonEmpty.every((l) => re.test(l.text));
+    const changes = targets.map((l, i) => {
+      const m = ANY_LIST.exec(l.text);
+      const indent = m ? m[1].length : /^\s*/.exec(l.text)[0].length;
+      const from = l.from + indent;
+      return { from, to: m ? l.from + m[0].length : from, insert: all ? '' : make(i) };
+    });
+    view.dispatch({ changes });
+    return true;
+  };
+}
+// "> " quote prefix on every touched line.
+function toggleQuote(view) {
+  const { state } = view;
+  const lines = [];
+  for (const r of state.selection.ranges) {
+    const last = state.doc.lineAt(r.to).number;
+    for (let n = state.doc.lineAt(r.from).number; n <= last; n++) if (!lines.some((l) => l.number === n)) lines.push(state.doc.line(n));
+  }
+  const re = /^(\s{0,3})> ?/;
+  const all = lines.every((l) => re.test(l.text));
+  view.dispatch({
+    changes: lines.map((l) => {
+      const m = re.exec(l.text);
+      return all ? { from: l.from + m[1].length, to: l.from + m[0].length } : { from: l.from, insert: '> ' };
+    }),
+  });
+  return true;
+}
+
+// Fence the touched lines with ```; run again inside a fence to unwrap it.
+function toggleCodeBlock(view) {
+  const { state } = view;
+  const doc = state.doc;
+  const r = state.selection.main;
+  const a = doc.lineAt(r.from);
+  let b = doc.lineAt(r.to);
+  if (r.to > r.from && r.to === b.from && b.number > a.number) b = doc.line(b.number - 1);
+  const prev = a.number > 1 ? doc.line(a.number - 1) : null;
+  const next = b.number < doc.lines ? doc.line(b.number + 1) : null;
+  if (prev && next && /^\s*(```|~~~)/.test(prev.text) && /^\s*(```|~~~)\s*$/.test(next.text)) {
+    view.dispatch({ changes: [{ from: prev.from, to: prev.to + 1 }, { from: next.from - 1, to: next.to }] });
+  } else if (r.empty && a.text.trim() === '') {
+    view.dispatch({ changes: { from: a.from, to: a.to, insert: '```\n\n```' }, selection: { anchor: a.from + 4 } });
+  } else {
+    view.dispatch({ changes: [{ from: a.from, insert: '```\n' }, { from: b.to, insert: '\n```' }] });
+  }
+  return true;
+}
+
+function insertRule(view) {
+  const { state } = view;
+  const l = state.doc.lineAt(state.selection.main.to);
+  const blank = l.text.trim() === '';
+  const insert = blank ? '---\n\n' : '\n\n---\n\n';
+  const at = blank ? l.from : l.to;
+  view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length } });
+  return true;
+}
+
+// Level 0 = plain paragraph.
+export function setHeading(view, level) {
+  const { state } = view;
+  const seen = new Set();
+  const changes = [];
+  for (const r of state.selection.ranges) {
+    const last = state.doc.lineAt(r.to).number;
+    for (let n = state.doc.lineAt(r.from).number; n <= last; n++) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      const l = state.doc.line(n);
+      const m = /^ {0,3}#{1,6}[ \t]+/.exec(l.text);
+      changes.push({ from: l.from, to: l.from + (m ? m[0].length : 0), insert: level ? '#'.repeat(level) + ' ' : '' });
+    }
+  }
+  view.dispatch({ changes });
+}
+export function headingLevelAt(state) {
+  const m = /^ {0,3}(#{1,6})[ \t]/.exec(state.doc.lineAt(state.selection.main.head).text);
+  return m ? m[1].length : 0;
+}
+
+// [text](url) / ![alt](url): the selection becomes the text, the placeholder url is selected.
+function insertLink(image) {
+  return (view) => {
+    const { state } = view;
+    view.dispatch(state.changeByRange((r) => {
+      const sel = state.sliceDoc(r.from, r.to);
+      const isUrl = !image && /^(https?:\/\/|www\.)\S+$/i.test(sel);
+      const label = isUrl ? '' : (image ? sel.replace(/[\[\]\n]/g, ' ') : (sel || 'text'));
+      const url = isUrl ? sel : 'url';
+      const pre = image ? '![' : '[';
+      const from = r.from + pre.length + label.length + 2;
+      return {
+        changes: { from: r.from, to: r.to, insert: `${pre}${label}](${url})` },
+        range: isUrl ? EditorSelection.cursor(r.from + 1) : EditorSelection.range(from, from + url.length),
+      };
+    }));
+    return true;
+  };
+}
 export const FORMATS = {
+  quote: toggleQuote,
+  code: toggleCodeBlock,
+  hr: insertRule,
+  link: insertLink(false),
+  image: insertLink(true),
+  bullet: toggleList('bullet'),
+  ordered: toggleList('ordered'),
+  task: toggleList('task'),
   bold: toggleWrap('**'),
   italic: toggleWrap('*'),
   underline: toggleWrap('<u>', '</u>'),
@@ -105,6 +236,9 @@ const formatKeymap = [
   { key: 'Mod-u', run: toggleWrap('<u>', '</u>') },
   { key: 'Mod-Shift-x', run: toggleWrap('~~') },
   { key: 'Mod-e', run: toggleWrap('`') },
+  { key: 'Mod-Shift-8', run: toggleList('bullet') },
+  { key: 'Mod-Shift-7', run: toggleList('ordered') },
+  { key: 'Mod-Shift-9', run: toggleList('task') },
 ];
 
 export const External = Annotation.define();

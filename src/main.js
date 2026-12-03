@@ -1,9 +1,9 @@
 import { EditorView } from '@codemirror/view';
 import { openSearchPanel } from '@codemirror/search';
-import { createState, applyExternalText, External, FORMATS } from './editor.js';
-import { createPreview } from './preview.js';
+import { createState, applyExternalText, External, FORMATS, setHeading, headingLevelAt } from './editor.js';
+import { createPreview, setImageBase } from './preview.js';
 import { insertTable, tableOp } from './table.js';
-import { ICONS, VIEW_ICONS } from './icons.js';
+import { ICONS, VIEW_ICONS, TOOL_ICONS } from './icons.js';
 import { t, t as tr, setLang, getLang, applyStatic } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -62,6 +62,34 @@ function updateStatus() {
   const ln = cmView.state.doc.lineAt(sel.head);
   $('#st-pos').textContent = activeTab() ? t('pos', ln.number, sel.head - ln.from + 1, cmView.state.doc.lines) : '';
   $('#st-path').textContent = activeTab()?.path || '';
+  updateCount();
+  syncHeading();
+}
+
+// Word / character count + reading time (CJK counted per character). The whole-document
+// count is debounced; a non-empty selection is counted immediately.
+const CJK_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/g;
+const WORD_RE = /[A-Za-z0-9\u00c0-\u024f]+(?:['’-][A-Za-z0-9\u00c0-\u024f]+)*/g;
+function countText(s) {
+  const cjk = (s.match(CJK_RE) || []).length;
+  const lat = (s.match(WORD_RE) || []).length;
+  return { w: cjk + lat, c: s.replace(/\s/g, '').length, min: cjk / 400 + lat / 220 };
+}
+let statDoc = null, statVal = null, statTimer;
+function updateCount() {
+  const el = $('#st-count');
+  if (!activeTab()) { el.textContent = ''; return; }
+  const st = cmView.state, sel = st.selection.main;
+  if (!sel.empty) {
+    const x = countText(st.sliceDoc(sel.from, sel.to));
+    el.textContent = t('statsSel', x.w, x.c);
+    return;
+  }
+  if (statDoc !== st.doc) {
+    clearTimeout(statTimer);
+    statTimer = setTimeout(() => { statDoc = cmView.state.doc; statVal = countText(statDoc.toString()); updateCount(); }, statVal ? 250 : 0);
+  }
+  el.textContent = statVal ? t('stats', statVal.w, statVal.c, statVal.w ? Math.max(1, Math.ceil(statVal.min)) : 0) : '';
 }
 
 /* ---------- views ---------- */
@@ -712,6 +740,7 @@ document.querySelectorAll('[data-tb]').forEach((b) => {
 });
 
 /* ---------- toolbar / shortcuts ---------- */
+for (const [id, svg] of Object.entries(TOOL_ICONS)) $('#btn-' + id).innerHTML = svg;
 $('#btn-new').onclick = newTab;
 $('#btn-open').onclick = async () => { for (const p of await api.openFiles()) await openPath(p); };
 $('#btn-folder').onclick = () => openFolder();
@@ -762,21 +791,117 @@ window.addEventListener('keydown', (e) => {
   }
 }, true);
 
-const PV_FMT ={ bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', sup: 'toggleSuperscript', sub: 'toggleSubscript' };
+/* ---------- text input dialog, links, images ---------- */
+function askText(title, value = '') {
+  return new Promise((resolve) => {
+    const dlg = $('#ask'), inp = $('#ask-in');
+    $('#ask-title').textContent = title;
+    inp.value = value;
+    dlg.returnValue = '';
+    dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? inp.value.trim() : null);
+    $('#ask-cancel').onclick = () => dlg.close('cancel');
+    dlg.showModal();
+    inp.select();
+  });
+}
+
+async function pvLink() {
+  const ed = preview.editor;
+  const url = await askText(t('linkUrl'), ed.getAttributes('link').href || 'https://');
+  if (url === null) return;
+  if (!url || url === 'https://') { ed.chain().focus().extendMarkRange('link').unsetLink().run(); return; }
+  if (ed.state.selection.empty && !ed.isActive('link')) {
+    ed.chain().focus().insertContent({ type: 'text', text: url, marks: [{ type: 'link', attrs: { href: url } }] }).run();
+  } else ed.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+}
+
+function insertImage(alt, src) {
+  const url = src.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  alt = alt.replace(/[\[\]\n]/g, ' ');
+  if (pvMode()) preview.editor.chain().focus().insertContent({ type: 'image', attrs: { src: url, alt } }).run();
+  else {
+    const r = cmView.state.selection.main;
+    const text = `![${alt}](${url})`;
+    cmView.dispatch({ changes: { from: r.from, to: r.to, insert: text }, selection: { anchor: r.from + text.length } });
+    cmView.focus();
+  }
+}
+async function pvImage() {
+  const url = await askText(t('imageUrl'), 'https://');
+  if (url && url !== 'https://') insertImage('', url);
+}
+
+const IMG_EXT = /\.(png|jpe?g|gif|webp|svg|bmp)$/i;
+const MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/bmp': '.bmp' };
+async function insertImageFiles(files, pasted) {
+  const tab = activeTab();
+  if (!tab) return;
+  if (!tab.path) { await api.confirm(t('imgNeedSave'), [t('btnOk')]); return; }
+  for (const f of files) {
+    const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    const name = pasted || !IMG_EXT.test(f.name) ? `image-${stamp}${MIME_EXT[f.type] || '.png'}` : f.name;
+    try {
+      const rel = await api.saveImage(tab.path, name, new Uint8Array(await f.arrayBuffer()));
+      insertImage(rel.replace(/^.*\//, '').replace(/\.[^.]+$/, ''), rel);
+    } catch (err) { console.error(err); }
+  }
+}
+// capture phase: keep CodeMirror / ProseMirror from handling image files themselves
+window.addEventListener('paste', (e) => {
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+  if (!files.length || !activeTab() || !e.target.closest?.('#pane-editor, #pane-preview')) return;
+  e.preventDefault(); e.stopPropagation();
+  insertImageFiles(files, true);
+}, true);
+window.addEventListener('drop', (e) => {
+  const files = [...(e.dataTransfer?.files || [])];
+  if (!files.length || !files.every((f) => IMG_EXT.test(f.name))) return;
+  e.preventDefault(); e.stopPropagation();
+  insertImageFiles(files, false);
+}, true);
+
+const PV_FMT = {
+  bullet: 'toggleBulletList', ordered: 'toggleOrderedList', task: 'toggleTaskList',
+  quote: 'toggleBlockquote', code: 'toggleCodeBlock', hr: 'setHorizontalRule', link: pvLink, image: pvImage,
+  bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', sup: 'toggleSuperscript', sub: 'toggleSubscript',
+};
 document.querySelectorAll('[data-fmt]').forEach((b) => {
   b.addEventListener('mousedown', (e) => e.preventDefault()); // keep selection
   b.onclick = () => {
     if (!activeTab()) return;
-    if (pvMode()) preview.editor.chain().focus()[PV_FMT[b.dataset.fmt]]().run();
+    const cmd = PV_FMT[b.dataset.fmt];
+    if (pvMode()) typeof cmd === 'function' ? cmd() : preview.editor.chain().focus()[cmd]().run();
     else { FORMATS[b.dataset.fmt](cmView); cmView.focus(); }
   };
 });
+
+// heading level dropdown
+const hdSel = $('#hd-sel');
+['¶', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'].forEach((l, i) => hdSel.add(new Option(l, i)));
+function syncHeading() {
+  let lvl = 0;
+  if (pvMode()) { for (let l = 1; l <= 6; l++) if (preview.editor.isActive('heading', { level: l })) lvl = l; }
+  else lvl = headingLevelAt(cmView.state);
+  hdSel.value = lvl;
+}
+hdSel.onchange = () => {
+  const lvl = +hdSel.value;
+  if (!activeTab()) return syncHeading();
+  if (pvMode()) {
+    const c = preview.editor.chain().focus();
+    (lvl ? c.setHeading({ level: lvl }) : c.setParagraph()).run();
+  } else { setHeading(cmView, lvl); cmView.focus(); }
+};
+preview.editor.on('selectionUpdate', syncHeading);
+preview.editor.on('update', syncHeading);
+setImageBase(() => { const p = activeTab()?.path; return p ? p.replace(/[\\/][^\\/]*$/, '') : ''; });
 
 window.addEventListener('keydown', (e) => {
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
   const tab = activeTab();
   if (k === 's') { e.preventDefault(); tab && saveTab(tab, e.shiftKey); }
+  else if (k === 'k' && !e.shiftKey && !e.altKey) { e.preventDefault(); tab && document.querySelector('[data-fmt="link"]').click(); }
   else if (k === 'o') { e.preventDefault(); e.shiftKey ? openFolder() : $('#btn-open').click(); }
   else if (k === 'n') { e.preventDefault(); newTab(); }
   else if ((k === 'f' || k === 'h') && !e.shiftKey && !e.altKey) {

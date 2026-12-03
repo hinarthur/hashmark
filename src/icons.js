@@ -37,3 +37,14 @@ export const VIEW_ICONS = {
   split: vs('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><rect x="3" y="4" width="9" height="16" rx="2" fill="currentColor" stroke="none" opacity=".45"/>'),
   preview: vs('<path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13"/>'),
 };
+
+// Top toolbar icons (same stroke style as the view switcher).
+const FILE = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>';
+export const TOOL_ICONS = {
+  sidebar: vs('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'),
+  new: vs(FILE + '<path d="M12 11v6M9 14h6"/>'),
+  open: vs(FILE + '<path d="M12 18v-6M9 15l3-3 3 3"/>'),
+  folder: vs('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  save: vs('<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>'),
+  find: vs('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>'),
+};

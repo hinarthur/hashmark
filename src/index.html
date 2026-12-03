@@ -10,21 +10,15 @@
 <body>
 <div id="app">
   <div id="toolbar">
-    <button id="btn-sidebar" data-i18n-title="sidebar">☰</button>
+    <button id="btn-sidebar" data-i18n-title="sidebar"></button>
     <span class="sep"></span>
-    <button id="btn-new" data-i18n-title="newT" data-i18n="new">New</button>
-    <button id="btn-open" data-i18n-title="openT" data-i18n="open">Open File</button>
-    <span class="split"><button id="btn-folder" data-i18n-title="folderT" data-i18n="folder">Open Folder</button><button id="btn-recent" data-i18n-title="recentT">▾</button></span>
-    <button id="btn-save" data-i18n-title="saveT" data-i18n="save">Save</button>
+    <button id="btn-new" data-i18n-title="newT"></button>
+    <button id="btn-open" data-i18n-title="openT"></button>
+    <span class="split"><button id="btn-folder" data-i18n-title="folderT"></button><button id="btn-recent" data-i18n-title="recentT">▾</button></span>
+    <button id="btn-save" data-i18n-title="saveT"></button>
     <label id="autosave-wrap" data-i18n-title="autoT"><input type="checkbox" id="autosave"> <span data-i18n="auto">Auto</span></label>
-    <button id="btn-find" data-i18n-title="findT">🔍</button>
+    <button id="btn-find" data-i18n-title="findT"></button>
     <span class="sep"></span>
-    <button class="fmt" data-fmt="bold" data-i18n-title="boldT"><b>B</b></button>
-    <button class="fmt" data-fmt="italic" data-i18n-title="italicT"><i>I</i></button>
-    <button class="fmt" data-fmt="underline" data-i18n-title="underlineT"><u>U</u></button>
-    <button class="fmt" data-fmt="strike" data-i18n-title="strikeT"><s>S</s></button>
-    <button class="fmt" data-fmt="sup" data-i18n-title="supT">x<sup>2</sup></button>
-    <button class="fmt" data-fmt="sub" data-i18n-title="subT">x<sub>2</sub></button>
     <span class="split"><button id="btn-zout" data-i18n-title="zoomOut">−</button><button id="btn-zreset" data-i18n-title="zoomReset">100%</button><button id="btn-zin" data-i18n-title="zoomIn">+</button></span>
     <select id="lh-sel" data-i18n-title="lineH"></select>
     <span class="sep"></span>
@@ -37,6 +31,27 @@
     <button id="btn-lang" data-i18n-title="lang">中/EN</button>
     <button id="btn-theme" data-i18n-title="theme">🌙</button>
     <button id="btn-about" data-i18n-title="about">ℹ️</button>
+  </div>
+  <div id="fmtbar">
+    <select id="hd-sel" data-i18n-title="headingT"></select>
+    <span class="sep"></span>
+    <button class="fmt" data-fmt="bullet" data-i18n-title="bulletT">•≡</button>
+    <button class="fmt" data-fmt="ordered" data-i18n-title="orderedT">1.</button>
+    <button class="fmt" data-fmt="task" data-i18n-title="taskT">☑</button>
+    <span class="sep"></span>
+    <button class="fmt" data-fmt="bold" data-i18n-title="boldT"><b>B</b></button>
+    <button class="fmt" data-fmt="italic" data-i18n-title="italicT"><i>I</i></button>
+    <button class="fmt" data-fmt="underline" data-i18n-title="underlineT"><u>U</u></button>
+    <button class="fmt" data-fmt="strike" data-i18n-title="strikeT"><s>S</s></button>
+    <button class="fmt" data-fmt="sup" data-i18n-title="supT">x<sup>2</sup></button>
+    <button class="fmt" data-fmt="sub" data-i18n-title="subT">x<sub>2</sub></button>
+    <span class="sep"></span>
+    <button class="fmt" data-fmt="quote" data-i18n-title="quoteT">❝</button>
+    <button class="fmt" data-fmt="code" data-i18n-title="codeT">&lt;/&gt;</button>
+    <button class="fmt" data-fmt="hr" data-i18n-title="hrT">—</button>
+    <span class="sep"></span>
+    <button class="fmt" data-fmt="link" data-i18n-title="linkT">🔗</button>
+    <button class="fmt" data-fmt="image" data-i18n-title="imageT">🖼</button>
   </div>
   <div id="tablebar">
     <span class="lbl" data-i18n="table">Table</span>
@@ -74,10 +89,15 @@
         <div id="splitter"></div>
         <div id="pane-preview"><div id="preview-host"></div></div>
       </div>
-      <div id="status"><span id="st-pos"></span><span id="st-path"></span></div>
+      <div id="status"><span id="st-pos"></span><span id="st-count"></span><span id="st-path"></span></div>
     </section>
   </div>
 </div>
+<dialog id="ask"><form method="dialog">
+  <label id="ask-title" for="ask-in"></label>
+  <input id="ask-in" type="text" autocomplete="off" spellcheck="false" />
+  <div class="ask-btns"><button value="ok" data-i18n="btnOk">OK</button><button value="cancel" type="button" id="ask-cancel" data-i18n="btnCancel">Cancel</button></div>
+</form></dialog>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   stat: (p) => ipcRenderer.invoke('fs:stat', p),
   readFile:(p) => ipcRenderer.invoke('fs:readFile', p),
   writeFile: (p, c) => ipcRenderer.invoke('fs:writeFile', p, c),
+  saveImage: (docPath, name, data) => ipcRenderer.invoke('fs:saveImage', docPath, name, data),
   confirm: (m, b) => ipcRenderer.invoke('app:confirm', m, b),
   about: (t, d, ok) => ipcRenderer.invoke('app:about', t, d, ok),
   quit: () => ipcRenderer.invoke('app:quit'),

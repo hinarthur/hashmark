@@ -80,6 +80,18 @@ ipcMain.handle('fs:stat', async (_e, p) => {
 });
 ipcMain.handle('fs:readFile',(_e, p) => fs.promises.readFile(p, 'utf8'));
 ipcMain.handle('fs:writeFile', async (_e, p, content) => { await fs.promises.writeFile(p, content, 'utf8'); return true; });
+// Pasted / dropped images go to an "assets" folder next to the document; returns the relative path.
+ipcMain.handle('fs:saveImage', async (_e, docPath, name, data) => {
+  const dir = path.join(path.dirname(docPath), 'assets');
+  await fs.promises.mkdir(dir, { recursive: true });
+  let ext = path.extname(String(name)).toLowerCase();
+  if (!/^\.(png|jpe?g|gif|webp|svg|bmp)$/.test(ext)) ext = '.png';
+  const stem = path.basename(String(name), path.extname(String(name))).replace(/[\/:*?"<>|\s()\[\]]+/g, '-') || 'image';
+  let file = stem + ext;
+  for (let n = 1; fs.existsSync(path.join(dir, file)); n++) file = `${stem}-${n}${ext}`;
+  await fs.promises.writeFile(path.join(dir, file), Buffer.from(data));
+  return 'assets/' + file;
+});
 ipcMain.handle('app:confirm', async (_e, message, buttons) => {
   const r = await dialog.showMessageBox(win, {
     type: 'question', buttons: buttons || ['Save', "Don't Save", 'Cancel'], defaultId: 0, cancelId: 2, message,
