@@ -1,6 +1,6 @@
 # Hashmark
 
-輕量的 Markdown 編輯器，以 Electron 打包成 Windows 可攜式程式（免安裝）。另提供體積小很多的 Tauri 版（約 4 MB）。
+輕量的 Markdown 編輯器，以 Tauri 打包成 Windows 單檔可攜式程式（免安裝，約 4 MB）。使用系統的 WebView2（Windows 11 內建；較舊的 Windows 10 可能需要另外安裝 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)）。
 
 ## 功能
 
@@ -41,37 +41,33 @@
 ## 發佈新版
 
 1. 調高 `package.json` 的 `version`（例如 `1.2.0`）
-2. `npm run dist` 打包出 `release/Hashmark.exe`
-3. 在 GitHub 建立 tag 為 `v1.2.0` 的 Release 並上傳 exe，例如：
+2. 同步更新 `src-tauri/tauri.conf.json` 與 `src-tauri/Cargo.toml` 的版本，然後 `npm run dist` 打包出 `release/Hashmark.exe`
+3. 在 GitHub 建立 tag 為 `v1.2.0` 的 Release 並上傳，例如：
    `gh release create v1.2.0 release/Hashmark.exe --title "Hashmark v1.2.0" --notes "..."`
 
 已安裝含更新檢查的版本（1.1.1 起）下次啟動時就會收到提示。
 
 ## 開發
 
-需要 [Node.js](https://nodejs.org/)。
+需要 [Node.js](https://nodejs.org/)、[Rust](https://rustup.rs/) 與 MSVC 建置工具。
 
 ```bash
 npm install
-npm run dev     # 建置並啟動 Electron
+npm run dev     # 建置前端並以 Tauri 啟動
 ```
 
 | 指令 | 說明 |
 | --- | --- |
-| `npm run dev` | 以 development 模式建置後啟動 Electron |
+| `npm run dev` | 建置前端後以 Tauri 啟動（debug 版，無熱更新） |
 | `npm run build` | 只用 Vite 建置前端到 `dist/` |
-| `npm start` | 直接啟動 Electron（需先建置） |
-| `npm run dist` | 建置並打包成 Windows 可攜式 exe，輸出到 `release/` |
-| `npm run tauri:dev` | 建置前端後以 Tauri 啟動（需要 [Rust](https://rustup.rs/) 與 MSVC 建置工具） |
-| `npm run tauri:build` | 打包 Tauri 版單檔 exe，輸出到 `src-tauri/target/release/hashmark.exe` |
+| `npm run dist` | 打包單檔 exe，輸出到 `release/Hashmark.exe` |
 
-Tauri 版使用系統的 WebView2（Windows 11 內建），不需要使用者安裝 Rust。
+使用者不需要安裝 Rust，只有編譯時需要。
 
 ## 專案結構
 
 ```
-electron/   Electron 主程序與 preload
-src-tauri/  Tauri 版外殼（Rust 後端，shim.js 提供與 preload 相同的 window.api）
+src-tauri/  Tauri 外殼（Rust 後端；shim.js 提供前端使用的 window.api）
 src/        前端程式（編輯器、預覽、表格、多語系、樣式）
 build/      應用程式圖示
 scripts/    圖示產生腳本
@@ -79,6 +75,6 @@ scripts/    圖示產生腳本
 
 ## 技術
 
-Electron / Tauri、Vite、CodeMirror 6、TipTap、electron-builder
+Tauri、Vite、CodeMirror 6、TipTap
 
 作者：[hinarthur](https://github.com/hinarthur)

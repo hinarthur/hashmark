@@ -1,4 +1,4 @@
-// Tauri-side stand-in for electron/preload.js: provides window.api.
+// Provides window.api (the bridge the frontend uses for files, dialogs, settings) on top of Tauri.
 (() => {
   const T = window.__TAURI__;
   const inv = (c, a, o) => T.core.invoke(c, a, o);
@@ -38,7 +38,7 @@
     argvFiles: () => inv('argv_files'),
     onRequestClose: (cb) => T.event.listen('app:request-close', () => cb()),
     setZoom: (f) => T.webview.getCurrentWebview().setZoom(f),
-    pathForFile: () => null, // OS file drops deliver real paths via 'native-file-drop' instead
+    pathForFile: () => null, // OS file drops deliver real paths via "native-file-drop" instead
   };
 
   // OS file drops (real paths) and files forwarded from a second launch.
@@ -46,7 +46,7 @@
   T.webview.getCurrentWebview().onDragDropEvent((e) => { if (e.payload.type === 'drop') openPaths(e.payload.paths); });
   T.event.listen('app:open-files', (e) => openPaths(e.payload || []));
 
-  /* ---------- update check (GitHub Releases), same behaviour as the Electron build ---------- */
+  /* ---------- update check (GitHub Releases) ---------- */
   const REPO = 'hinarthur/hashmark';
   const parts = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
   const isNewer = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };

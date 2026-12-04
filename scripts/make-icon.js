@@ -1,4 +1,4 @@
-// Run with: npx electron scripts/make-icon.js   -> build/icon.png + build/icon.ico
+// One-off tool; Electron is no longer a project dependency. Run with: npx -y electron scripts/make-icon.js   -> build/icon.png + build/icon.ico
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');

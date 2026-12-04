@@ -3,41 +3,10 @@
   "version": "1.4.0",
   "description": "Hashmark - Markdown editor",
   "author": "hinarthur",
-  "main": "electron/main.js",
   "scripts": {
-    "dev": "vite build --mode development && electron .",
+    "dev": "tauri dev",
     "build": "vite build",
-    "start": "electron .",
-    "dist": "vite build && electron-builder --win portable",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build --no-bundle"
-  },
-  "build": {
-    "appId": "local.hashmark",
-    "productName": "Hashmark",
-    "compression": "maximum",
-    "electronLanguages": [
-      "en-US",
-      "zh-TW"
-    ],
-    "afterPack": "scripts/after-pack.js",
-    "copyright": "Copyright © 2026 hinarthur",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "electron/**",
-      "build/icon.png",
-      "dist/**",
-      "package.json"
-    ],
-    "win": {
-      "target": "portable",
-      "icon": "build/icon.ico"
-    },
-    "portable": {
-      "artifactName": "Hashmark.exe"
-    }
+    "dist": "tauri build --no-bundle && node scripts/copy-release.js"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.1",
@@ -61,8 +30,6 @@
     "@tiptap/pm": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "codemirror": "^6.0.2",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
     "tiptap-markdown": "^0.9.0",
     "vite": "^8.3.8"
   },
