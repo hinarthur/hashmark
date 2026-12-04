@@ -249,11 +249,20 @@ function switchTab(id) {
   renderTabs(); renderOutline(); updateStatus(); markCurrentFile(); saveSession();
 }
 
+let toastEl = null, toastTimer = 0;
+function toast(msg) {
+  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; document.body.appendChild(toastEl); }
+  toastEl.textContent = msg; toastEl.title = msg;
+  requestAnimationFrame(() => toastEl.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 4000);
+}
+
 async function openPath(p) {
   const existing = state.tabs.find((t) => t.path === p);
   if (existing) return switchTab(existing.id);
   let text;
-  try { text = await api.readFile(p); } catch (e) { alert(t('cantOpen') + p); return; }
+  try { text = await api.readFile(p); } catch (e) { if (await api.exists(p)) alert(t('cantOpen') + p); else toast(t('fileMissing') + base(p)); return; }
   text = text.replace(/^﻿/, '');
   const tab = { id: state.nextId++, path: p, name: base(p), text, saved: text, dirty: false, cm: null, mtime: (await api.stat(p))?.mtimeMs ?? null };
   // replace an untouched empty untitled tab
@@ -537,7 +546,7 @@ function renderRecentInPanel(panel) {
 async function openRecent(dir) {
   if (!(await api.exists(dir))) {
     LS.set('recentFolders', getRecent().filter((d) => d !== dir));
-    alert(t('cantOpen') + dir);
+    toast(t('fileMissing') + base(dir));
     return;
   }
   openFolder(dir);
@@ -777,7 +786,6 @@ document.querySelectorAll('[data-tb]').forEach((b) => {
     if (pvMode()) {
       const c = preview.editor.chain().focus();
       switch (op) {
-        case 'insert': c.insertTable({ rows: +$('#tb-rows').value || 3, cols: +$('#tb-cols').value || 3, withHeaderRow: true }).run(); break;
         case 'addRowAbove': c.addRowBefore().run(); break;
         case 'addRowBelow': c.addRowAfter().run(); break;
         case 'delRow': c.deleteRow().run(); break;
@@ -786,10 +794,48 @@ document.querySelectorAll('[data-tb]').forEach((b) => {
         case 'delCol': c.deleteColumn().run(); break;
         case 'delTable': c.deleteTable().run(); break;
       }
-    } else if (op === 'insert') insertTable(cmView, Math.max(1, +$('#tb-rows').value || 3), Math.max(1, +$('#tb-cols').value || 3));
-    else tableOp(cmView, op);
+    } else tableOp(cmView, op);
   };
 });
+
+/* table size picker: one button, grid pops up on click */
+function doInsertTable(rows, cols) {
+  if (pvMode()) preview.editor.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run();
+  else insertTable(cmView, rows, cols);
+}
+const closeTablePop = () => document.getElementById('table-pop')?.remove();
+const insBtn = document.querySelector('[data-tb="insert"]');
+insBtn.onclick = (e) => {
+  e.stopPropagation();
+  if (document.getElementById('table-pop')) return closeTablePop();
+  if (!activeTab()) return;
+  const R = 8, C = 8;
+  const pop = document.createElement('div');
+  pop.id = 'table-pop';
+  pop.addEventListener('mousedown', (ev) => ev.preventDefault());
+  pop.addEventListener('click', (ev) => ev.stopPropagation());
+  const head = document.createElement('div'); head.className = 'hd';
+  const title = document.createElement('span'); title.textContent = t('table');
+  const size = document.createElement('b'); head.append(title, size);
+  const grid = document.createElement('div'); grid.className = 'tgrid';
+  grid.style.gridTemplateColumns = `repeat(${C}, 1fr)`;
+  const cells = [];
+  const mark = (r, c) => { size.textContent = r + ' × ' + c; cells.forEach((x) => x.el.classList.toggle('on', x.r <= r && x.c <= c)); };
+  for (let r = 1; r <= R; r++) for (let c = 1; c <= C; c++) {
+    const el = document.createElement('div');
+    el.onmouseenter = () => mark(r, c);
+    el.onclick = () => { closeTablePop(); doInsertTable(r, c); };
+    cells.push({ el, r, c }); grid.append(el);
+  }
+  mark(3, 3);
+  pop.append(head, grid);
+  document.body.append(pop);
+  const rc = insBtn.getBoundingClientRect();
+  pop.style.left = Math.min(rc.left, innerWidth - pop.offsetWidth - 8) + 'px';
+  pop.style.top = rc.bottom + 4 + 'px';
+};
+document.addEventListener('click', closeTablePop);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTablePop(); });
 
 /* ---------- toolbar / shortcuts ---------- */
 for (const [id, svg] of Object.entries(TOOL_ICONS)) $('#btn-' + id).innerHTML = svg;

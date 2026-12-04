@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Hashmark",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "identifier": "local.hashmark",
   "build": {
     "frontendDist": "../dist",
-    "beforeDevCommand": "npm run build",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npx vite --port 5173 --strictPort",
     "beforeBuildCommand": "npm run build"
   },
   "app": {
