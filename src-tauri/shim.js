@@ -33,7 +33,7 @@
     about: async (title, detail, ok) => {
       const v = await T.app.getVersion();
       const chk = (S.lang || 'en') === 'zh' ? '檢查更新' : 'Check for updates';
-      const r = await T.dialog.message(detail, { title: `${title} ${v}`, buttons: { yes: chk, no: ok || 'OK' } });
+      const r = await T.dialog.message(detail, { title: `${title} ${v}`, buttons: { ok: chk, cancel: ok || 'OK' } });
       if (r === chk) window.__HM_CHECK_UPDATE__?.();
     },
     quit: () => inv('quit'),
