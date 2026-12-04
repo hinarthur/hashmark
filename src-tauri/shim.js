@@ -32,7 +32,9 @@
     },
     about: async (title, detail, ok) => {
       const v = await T.app.getVersion();
-      await T.dialog.message(detail, { title: `${title} ${v}`, buttons: { ok: ok || 'OK' } });
+      const chk = (S.lang || 'en') === 'zh' ? '檢查更新' : 'Check for updates';
+      const r = await T.dialog.message(detail, { title: `${title} ${v}`, buttons: { yes: chk, no: ok || 'OK' } });
+      if (r === chk) window.__HM_CHECK_UPDATE__?.();
     },
     quit: () => inv('quit'),
     argvFiles: () => inv('argv_files'),
@@ -50,14 +52,26 @@
   const REPO = 'hinarthur/hashmark';
   const parts = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
   const isNewer = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-  async function checkForUpdate() {
+  async function checkForUpdate(manual) {
+    const dbg = (m) => T.dialog.message(m, { title: 'Hashmark – update check', kind: 'warning' });
+    let step = 'start';
     try {
+      step = 'fetch';
       const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
-      if (!res.ok) return;
+      if (!res.ok) { await dbg(`GitHub API HTTP ${res.status} ${res.statusText}`); return; }
+      step = 'parse';
       const rel = await res.json();
       const latest = String(rel.tag_name || '');
+      step = 'version';
       const cur = await T.app.getVersion();
-      if (!latest || !isNewer(latest, cur) || S.skipVersion === latest) return;
+      if (!latest || !isNewer(latest, cur) || (S.skipVersion === latest && !manual)) {
+        if (manual) await dbg(`No update.
+current=${cur}
+latest=${latest}
+skipVersion=${S.skipVersion || '(none)'}`);
+        return;
+      }
+      step = 'dialog';
       const zh = (S.lang || 'en') === 'zh';
       const labels = zh ? ['前往下載', '稍後', '略過此版本'] : ['Download', 'Later', 'Skip this version'];
       const r = await T.dialog.message(
@@ -65,7 +79,10 @@
         { title: 'Hashmark', kind: 'info', buttons: { yes: labels[0], no: labels[1], cancel: labels[2] } });
       if (r === labels[0]) await T.opener.openUrl(rel.html_url);
       else if (r === labels[2]) window.api.setSetting('skipVersion', latest);
-    } catch { /* offline or rate-limited: stay silent */ }
+    } catch (e) { try { await dbg(`Update check failed at "${step}":
+${e && (e.stack || e.message || e)}`); } catch { /* ignore */ } }
   }
-  if (window.__HM_PROD__) setTimeout(checkForUpdate, 4000);
+  // DEBUG: failures are shown in a dialog (previously silent). Revert to silent once the cause is found.
+  if (window.__HM_PROD__) setTimeout(() => checkForUpdate(false), 4000);
+  window.__HM_CHECK_UPDATE__ = () => checkForUpdate(true);
 })();
