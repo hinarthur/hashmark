@@ -81,6 +81,8 @@ body.resizing { user-select:none; cursor:col-resize; }
 .ol-arrow.open::before { content:'▼'; cursor:pointer; }
 .ol-arrow.folded::before { content:'▶'; cursor:pointer; }
 .ol-item.dragging { opacity:.4; }
+body.ol-dragging, body.ol-dragging * { user-select:none; cursor:grabbing !important; }
+.ol-ghost { position:fixed; left:0; top:0; z-index:9999; pointer-events:none; opacity:.85; background:var(--bg2); border:1px solid var(--accent); border-radius:4px; box-shadow:0 4px 12px rgba(0,0,0,.25); padding-right:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ol-item.drop-before { box-shadow:0 -2px 0 var(--accent); }
 .ol-item.drop-after { box-shadow:0 2px 0 var(--accent); }
 #content { flex:1; display:flex; flex-direction:column; min-width:0; }
@@ -161,3 +163,11 @@ body.resizing { user-select:none; cursor:col-resize; }
 
 #autosave-wrap { display:inline-flex; align-items:center; gap:3px; font-size:12px; color:var(--muted); cursor:pointer; padding:0 6px; user-select:none; }
 #autosave-wrap input { margin:0; cursor:pointer; }
+
+#emoji-pop { position:fixed; z-index:50; width:330px; background:var(--bg2, var(--bg)); border:1px solid var(--border); border-radius:6px; box-shadow:0 4px 16px rgba(0,0,0,.25); padding:4px; }
+#emoji-pop input { width:100%; box-sizing:border-box; margin-bottom:4px; padding:3px 6px; background:var(--bg); border:1px solid var(--border); border-radius:4px; }
+#emoji-pop .tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); padding-bottom:4px; margin-bottom:4px; }
+#emoji-pop .tabs button { flex:1; padding:2px 0; font-size:15px; background:none; border:none; border-radius:4px; cursor:pointer; }
+#emoji-pop .tabs button.on, #emoji-pop .grid button:hover { background:var(--bg3); }
+#emoji-pop .grid { display:grid; grid-template-columns:repeat(8, 1fr); gap:1px; height:240px; overflow-y:auto; align-content:start; }
+#emoji-pop .grid button { font-size:20px; padding:2px 0; background:none; border:none; border-radius:4px; cursor:pointer; line-height:1.3; }

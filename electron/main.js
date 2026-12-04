@@ -1,20 +1,42 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
 let win;
 let forceClose = false;
 
+// Restore the last window position/size (and monitor) if it still lies on a connected display.
+function savedBounds() {
+  const b = readSettings().windowBounds;
+  if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
+  const visible = screen.getAllDisplays().some((d) => {
+    const a = d.workArea;
+    return b.x < a.x + a.width - 50 && b.x + b.width > a.x + 50 && b.y >= a.y - 10 && b.y < a.y + a.height - 50;
+  });
+  return visible ? b : null;
+}
+function saveBounds() {
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  const s = readSettings();
+  s.windowBounds = win.getNormalBounds();
+  s.windowMaximized = win.isMaximized();
+  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(s)); } catch {}
+}
+
 function createWindow() {
+  const sb = savedBounds();
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 700, minHeight: 450,
+    ...(sb || {}),
     title: 'Hashmark',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  if (sb && readSettings().windowMaximized) win.maximize();
   win.on('close', (e) => {
+    saveBounds();
     if (forceClose) return;
     e.preventDefault();
     win.webContents.send('app:request-close');

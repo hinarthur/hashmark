@@ -4,6 +4,7 @@ import { createState, applyExternalText, External, FORMATS, setHeading, headingL
 import { createPreview, setImageBase } from './preview.js';
 import { insertTable, tableOp } from './table.js';
 import { ICONS, VIEW_ICONS, TOOL_ICONS } from './icons.js';
+import { EMOJI_GROUPS } from './emoji.js';
 import { t, t as tr, setLang, getLang, applyStatic } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -617,36 +618,87 @@ function renderOutline() {
       if (collapsed.has(h.key)) collapsed.delete(h.key); else collapsed.add(h.key);
       renderOutline();
     };
-    arrow.draggable = false;
     d.append(arrow, document.createTextNode(h.title));
     d.title = h.title;
     d.dataset.line = h.line;
     d.dataset.idx = h.index;
-    d.onclick = () => gotoHeading(h);
-    d.draggable = true;
-    d.ondragstart = (e) => { dragIdx = h.index; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', h.title); d.classList.add('dragging'); };
-    d.ondragend = () => { dragIdx = -1; clearDropMarks(); d.classList.remove('dragging'); };
-    d.ondragover = (e) => {
-      if (dragIdx < 0) return;
-      const pos = dropPos(h.index, e, d);
-      clearDropMarks();
-      if (pos == null) return;
-      e.preventDefault();
-      d.classList.add(pos === 'before' ? 'drop-before' : 'drop-after');
-    };
-    d.ondragleave = () => d.classList.remove('drop-before', 'drop-after');
-    d.ondrop = (e) => {
-      e.preventDefault();
-      const pos = dropPos(h.index, e, d);
-      clearDropMarks();
-      if (pos != null) moveSection(dragIdx, h.index, pos);
-      dragIdx = -1;
-    };
+    d.onclick = () => { if (!olJustDragged) gotoHeading(h); };
+    d.onpointerdown = (e) => startOutlineDrag(e, h, d);
     el.appendChild(d);
   }
   highlightOutline();
 }
 let dragIdx = -1;
+let olJustDragged = false;
+// Pointer-based drag (not HTML5 DnD) so it keeps working when the host window intercepts native drag & drop (Tauri).
+function startOutlineDrag(e, h, d) {
+  if (e.button !== 0 || e.target.closest('.ol-arrow')) return;
+  const panel = $('#panel-outline');
+  const sx = e.clientX, sy = e.clientY;
+  let active = false, ghost = null, drop = null, lastY = sy, raf = 0;
+  const scrollLoop = () => {
+    const r = panel.getBoundingClientRect();
+    const edge = 36;
+    if (lastY < r.top + edge) panel.scrollTop -= Math.ceil((r.top + edge - lastY) / 4);
+    else if (lastY > r.bottom - edge) panel.scrollTop += Math.ceil((lastY - (r.bottom - edge)) / 4);
+    raf = requestAnimationFrame(scrollLoop);
+  };
+  const updateTarget = (ev) => {
+    clearDropMarks();
+    drop = null;
+    const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.ol-item');
+    if (!t) return;
+    const ti = +t.dataset.idx;
+    const pos = dropPos(ti, ev, t);
+    if (pos == null) return;
+    t.classList.add(pos === 'before' ? 'drop-before' : 'drop-after');
+    drop = { ti, pos };
+  };
+  const onMove = (ev) => {
+    if (!active) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+      active = true;
+      dragIdx = h.index;
+      d.classList.add('dragging');
+      document.body.classList.add('ol-dragging');
+      ghost = d.cloneNode(true);
+      ghost.className = 'ol-ghost';
+      ghost.style.width = d.offsetWidth + 'px';
+      document.body.appendChild(ghost);
+      raf = requestAnimationFrame(scrollLoop);
+    }
+    lastY = ev.clientY;
+    ghost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 8}px)`;
+    updateTarget(ev);
+  };
+  const finish = (commit) => {
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('blur', onCancel);
+    if (!active) return;
+    cancelAnimationFrame(raf);
+    ghost.remove();
+    clearDropMarks();
+    d.classList.remove('dragging');
+    document.body.classList.remove('ol-dragging');
+    olJustDragged = true;
+    setTimeout(() => { olJustDragged = false; }, 0);
+    const target = drop;
+    drop = null;
+    if (commit && target) moveSection(h.index, target.ti, target.pos);
+    dragIdx = -1;
+  };
+  const onUp = () => finish(true);
+  const onCancel = () => finish(false);
+  const onKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } };
+  document.addEventListener('pointermove', onMove);
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onCancel);
+  document.addEventListener('keydown', onKey, true);
+  window.addEventListener('blur', onCancel);
+}
 function clearDropMarks() {
   document.querySelectorAll('.ol-item').forEach((e) => e.classList.remove('drop-before', 'drop-after'));
 }
@@ -860,6 +912,65 @@ window.addEventListener('drop', (e) => {
   insertImageFiles(files, false);
 }, true);
 
+/* ---------- emoji picker ---------- */
+function insertEmoji(ch) {
+  if (pvMode()) preview.editor.chain().focus().insertContent(ch).run();
+  else {
+    const r = cmView.state.selection.main;
+    cmView.dispatch({ changes: { from: r.from, to: r.to, insert: ch }, selection: { anchor: r.from + ch.length } });
+    cmView.focus();
+  }
+}
+function closeEmoji() { document.getElementById('emoji-pop')?.remove(); }
+$('#btn-emoji').addEventListener('mousedown', (e) => e.preventDefault());
+$('#btn-emoji').onclick = (e) => {
+  e.stopPropagation();
+  if (document.getElementById('emoji-pop')) return closeEmoji();
+  if (!activeTab()) return;
+  const pop = document.createElement('div');
+  pop.id = 'emoji-pop';
+  pop.addEventListener('mousedown', (ev) => ev.preventDefault()); // keep editor selection
+  pop.addEventListener('click', (ev) => ev.stopPropagation());
+  const tabs = document.createElement('div'); tabs.className = 'tabs';
+  const grid = document.createElement('div'); grid.className = 'grid';
+  const search = document.createElement('input'); search.type = 'search'; search.placeholder = t('emojiSearch');
+  const items = EMOJI_GROUPS.map(([icon, list]) => [icon, list.split('|').map((x) => { const i = x.indexOf(' '); return [x.slice(0, i), x.slice(i + 1)]; })]);
+  const fill = (list) => grid.replaceChildren(...list.map(([ch, name]) => {
+    const b = document.createElement('button'); b.textContent = ch; b.title = name;
+    b.onclick = () => insertEmoji(ch); // stays open so several can be inserted; Esc / click outside closes
+    return b;
+  }));
+  const show = (icon) => {
+    LS.set('emojiTab', icon);
+    search.value = '';
+    tabs.childNodes.forEach((b) => b.classList.toggle('on', b.textContent === icon));
+    fill(items.find((g) => g[0] === icon)[1]);
+    grid.scrollTop = 0;
+  };
+  search.oninput = () => {
+    const q = search.value.trim().toLowerCase();
+    if (!q) return show(LS.get('emojiTab', '😀'));
+    tabs.childNodes.forEach((b) => b.classList.remove('on'));
+    fill(items.flatMap((g) => g[1]).filter(([, name]) => name.includes(q)));
+    grid.scrollTop = 0;
+  };
+  search.addEventListener('mousedown', (ev) => ev.stopPropagation()); // allow focusing the input
+  for (const [icon] of items) {
+    const b = document.createElement('button'); b.textContent = icon; b.onclick = () => show(icon); tabs.append(b);
+  }
+  pop.append(search, tabs, grid);
+  document.body.append(pop);
+  const rc = e.currentTarget.getBoundingClientRect();
+  pop.style.top = rc.bottom + 4 + 'px';
+  pop.style.left = Math.max(4, Math.min(rc.left, innerWidth - pop.offsetWidth - 4)) + 'px';
+  const saved = LS.get('emojiTab', '😀');
+  show(items.some((g) => g[0] === saved) ? saved : '😀');
+  setTimeout(() => {
+    document.addEventListener('click', closeEmoji, { once: true });
+    window.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { closeEmoji(); window.removeEventListener('keydown', esc, true); } }, true);
+  });
+};
+
 const PV_FMT = {
   bullet: 'toggleBulletList', ordered: 'toggleOrderedList', task: 'toggleTaskList',
   quote: 'toggleBlockquote', code: 'toggleCodeBlock', hr: 'setHorizontalRule', link: pvLink, image: pvImage,
@@ -930,6 +1041,9 @@ window.addEventListener('drop', async (e) => {
     if (p) await openPath(p);
   }
 });
+
+// Tauri host: OS file drops arrive as real paths via this event
+window.addEventListener('native-file-drop', async (e) => { for (const p of e.detail) await openPath(p); });
 
 $('#btn-lang').onclick = () => {
   setLang(getLang() === 'zh' ? 'en' : 'zh');

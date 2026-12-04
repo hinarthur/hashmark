@@ -1,6 +1,6 @@
 # Hashmark
 
-輕量的 Markdown 編輯器，以 Electron 打包成 Windows 可攜式程式（免安裝）。
+輕量的 Markdown 編輯器，以 Electron 打包成 Windows 可攜式程式（免安裝）。另提供體積小很多的 Tauri 版（約 4 MB）。
 
 ## 功能
 
@@ -62,11 +62,16 @@ npm run dev     # 建置並啟動 Electron
 | `npm run build` | 只用 Vite 建置前端到 `dist/` |
 | `npm start` | 直接啟動 Electron（需先建置） |
 | `npm run dist` | 建置並打包成 Windows 可攜式 exe，輸出到 `release/` |
+| `npm run tauri:dev` | 建置前端後以 Tauri 啟動（需要 [Rust](https://rustup.rs/) 與 MSVC 建置工具） |
+| `npm run tauri:build` | 打包 Tauri 版單檔 exe，輸出到 `src-tauri/target/release/hashmark.exe` |
+
+Tauri 版使用系統的 WebView2（Windows 11 內建），不需要使用者安裝 Rust。
 
 ## 專案結構
 
 ```
 electron/   Electron 主程序與 preload
+src-tauri/  Tauri 版外殼（Rust 後端，shim.js 提供與 preload 相同的 window.api）
 src/        前端程式（編輯器、預覽、表格、多語系、樣式）
 build/      應用程式圖示
 scripts/    圖示產生腳本
@@ -74,6 +79,6 @@ scripts/    圖示產生腳本
 
 ## 技術
 
-Electron、Vite、CodeMirror 6、TipTap、electron-builder
+Electron / Tauri、Vite、CodeMirror 6、TipTap、electron-builder
 
 作者：[hinarthur](https://github.com/hinarthur)
