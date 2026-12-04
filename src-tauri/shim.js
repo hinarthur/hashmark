@@ -57,10 +57,8 @@
     let step = 'start';
     try {
       step = 'fetch';
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
-      if (!res.ok) { await dbg(`GitHub API HTTP ${res.status} ${res.statusText}`); return; }
-      step = 'parse';
-      const rel = await res.json();
+      const rel = JSON.parse(await inv('http_get', { url: `https://api.github.com/repos/${REPO}/releases/latest` }));
+      if (rel.message && !rel.tag_name) { await dbg(`GitHub API: ${rel.message}`); return; }
       const latest = String(rel.tag_name || '');
       step = 'version';
       const cur = await T.app.getVersion();

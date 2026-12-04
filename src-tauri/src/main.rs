@@ -185,6 +185,20 @@ fn saved_bounds(win: &WebviewWindow, s: &Map<String, Value>) -> Option<Bounds> {
     visible.then_some(Bounds { x, y, w, h })
 }
 
+/// Fetch a URL with the system curl (Windows 10+ ships curl.exe). The webview's own fetch()
+/// is blocked from the app origin, and this avoids pulling in an HTTP client crate.
+#[tauri::command]
+fn http_get(url: String) -> Result<String, String> {
+    if !url.starts_with("https://api.github.com/") { return Err("url not allowed".into()); }
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-sS", "-L", "-m", "10", "-H", "User-Agent: Hashmark", "-H", "Accept: application/vnd.github+json", &url]);
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
+    let out = cmd.output().map_err(|e| format!("curl: {e}"))?;
+    if !out.status.success() { return Err(String::from_utf8_lossy(&out.stderr).trim().to_string()); }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
@@ -240,7 +254,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             set_setting, read_dir, create_entry, rename_entry, read_file, write_file, exists, stat,
-            save_image, argv_files, quit
+            save_image, argv_files, quit, http_get
         ])
         .run(tauri::generate_context!())
         .expect("error while running");
