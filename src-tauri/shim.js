@@ -53,7 +53,7 @@
   const parts = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
   const isNewer = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
   async function checkForUpdate(manual) {
-    const dbg = (m) => T.dialog.message(m, { title: 'Hashmark – update check', kind: 'warning' });
+    const dbg = (m) => !manual ? null : T.dialog.message(m, { title: 'Hashmark – update check', kind: 'warning' });
     let step = 'start';
     try {
       step = 'fetch';
@@ -80,7 +80,7 @@ skipVersion=${S.skipVersion || '(none)'}`);
     } catch (e) { try { await dbg(`Update check failed at "${step}":
 ${e && (e.stack || e.message || e)}`); } catch { /* ignore */ } }
   }
-  // DEBUG: failures are shown in a dialog (previously silent). Revert to silent once the cause is found.
+  // Automatic check is silent on failure; the manual button (About dialog) reports details.
   if (window.__HM_PROD__) setTimeout(() => checkForUpdate(false), 4000);
   window.__HM_CHECK_UPDATE__ = () => checkForUpdate(true);
 })();
