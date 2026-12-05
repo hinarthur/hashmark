@@ -187,6 +187,10 @@ async function renamePath(oldPath, newName) {
   }
   const moved = [...expanded].filter((p) => p === oldPath || sepIn(p));
   for (const p of moved) { expanded.delete(p); expanded.add(np + p.slice(oldPath.length)); }
+  for (const tb of state.tabs) {
+    if (!tb.expanded) continue;
+    for (const p of [...tb.expanded]) if (p === oldPath || sepIn(p)) { tb.expanded.delete(p); tb.expanded.add(np + p.slice(oldPath.length)); }
+  }
   if (selDir && (selDir === oldPath || sepIn(selDir))) selDir = np + selDir.slice(oldPath.length);
   saveSession();
 }
@@ -235,9 +239,12 @@ function markDirty(tab) {
 
 function switchTab(id) {
   const cur = activeTab();
-  if (cur) { cur.cm = cmView.state; cur.pvScroll = pvScroller.scrollTop; }
+  if (cur) { cur.cm = cmView.state; cur.pvScroll = pvScroller.scrollTop; cur.expanded = new Set(expanded); }
   state.active = id;
   const tab = activeTab();
+  // each tab remembers its own expanded folders in the file tree
+  expanded.clear();
+  if (tab?.expanded) for (const x of tab.expanded) expanded.add(x);
   if (tab) {
     cmView.setState(tab.cm || createState(tab.text));
     preview.setMarkdown(tab.text);
@@ -247,6 +254,7 @@ function switchTab(id) {
     preview.setMarkdown('');
   }
   renderTabs(); renderOutline(); updateStatus(); markCurrentFile(); saveSession();
+  revealCurrent();
 }
 
 let toastEl = null, toastTimer = 0;
@@ -513,10 +521,33 @@ function markCurrentFile() {
   const p = activeTab()?.path;
   document.querySelectorAll('#panel-files .row').forEach((r) => r.classList.toggle('current', !!p && r.dataset.path === p));
 }
+// expand the current file's ancestor folders in the tree and scroll it into view
+let revealing = false;
+async function revealCurrent() {
+  const p = activeTab()?.path;
+  if (!p || !state.folder || revealing) return;
+  const BS = String.fromCharCode(92);
+  const root = state.folder.split(BS).join('/').replace(/\/+$/, '');
+  const np = p.split(BS).join('/');
+  if (!np.toLowerCase().startsWith(root.toLowerCase() + '/')) return;
+  revealing = true;
+  try {
+    const sepCh = state.folder.includes(BS) ? BS : '/';
+    const parts = np.slice(root.length + 1).split('/');
+    const rootN = state.folder.replace(/[\\/]+$/, '');
+    parts.pop();
+    let cur = rootN, changed = false;
+    for (const part of parts) { cur += sepCh + part; if (!expanded.has(cur)) { expanded.add(cur); changed = true; } }
+    const rowFor = () => [...document.querySelectorAll('#panel-files .row')].find((r) => r.dataset.path === p);
+    if (changed || !rowFor()) await refreshTree();
+    markCurrentFile();
+    rowFor()?.scrollIntoView({ block: 'nearest' });
+  } finally { revealing = false; }
+}
 async function openFolder(dir) {
   if (!dir) dir = await api.openFolder();
   if (!dir) return;
-  if (dir !== state.folder) { expanded.clear(); selDir = null; }
+  if (dir !== state.folder) { expanded.clear(); selDir = null; for (const tb of state.tabs) tb.expanded = null; }
   state.folder = dir;
   pushRecent(dir);
   saveSession();
