@@ -1048,9 +1048,52 @@ $('#btn-emoji').onclick = (e) => {
   });
 };
 
+/* ---------- symbol picker ---------- */
+const SYMBOLS = [
+  ['≥','greater or equal'],['≤','less or equal'],['>','greater'],['<','less'],['=','equal'],['≠','not equal'],['≈','approx'],['±','plus minus'],
+  ['+','plus'],['-','minus'],['×','times'],['÷','divide'],['&','and'],['/','slash'],['|','bar'],['%','percent'],
+  ['→','right arrow'],['←','left arrow'],['↑','up arrow'],['↓','down arrow'],['↔','left right arrow'],['⇒','double right'],['⇐','double left'],['⇔','double both'],
+  ['↻','clockwise'],['↺','counterclockwise'],['∞','infinity'],['°','degree'],['√','root'],['∑','sum'],['∏','product'],['∫','integral'],
+  ['∈','element of'],['∉','not element'],['∩','intersection'],['∪','union'],['⊂','subset'],['⊃','superset'],['∧','and'],['∨','or'],
+  ['¬','not'],['∀','for all'],['∃','exists'],['∴','therefore'],['∵','because'],['π','pi'],['μ','mu'],['Δ','delta'],
+  ['α','alpha'],['β','beta'],['γ','gamma'],['λ','lambda'],['θ','theta'],['σ','sigma'],['Ω','omega'],['Σ','Sigma'],
+  ['©','copyright'],['®','registered'],['™','trademark'],['§','section'],['¶','pilcrow'],['†','dagger'],['•','bullet'],['…','ellipsis'],
+  ['✓','check'],['✗','cross'],['★','star'],['☆','star outline'],['♥','heart'],['€','euro'],['£','pound'],['¥','yen'],
+];
+function insertSymbol(ch) {
+  if (pvMode()) preview.editor.chain().focus().insertContent({ type: 'text', text: ch }).run();
+  else insertEmoji(ch);
+}
+$('#btn-symbol').addEventListener('mousedown', (e) => e.preventDefault());
+$('#btn-symbol').onclick = (e) => {
+  e.stopPropagation();
+  const had = document.getElementById('emoji-pop');
+  closeEmoji();
+  if (had?.classList.contains('sym')) return;
+  if (!activeTab()) return;
+  const pop = document.createElement('div');
+  pop.id = 'emoji-pop'; pop.className = 'sym';
+  pop.addEventListener('mousedown', (ev) => ev.preventDefault());
+  pop.addEventListener('click', (ev) => ev.stopPropagation());
+  const grid = document.createElement('div'); grid.className = 'grid';
+  grid.style.height = 'auto';
+  grid.replaceChildren(...SYMBOLS.map(([ch, name]) => {
+    const b = document.createElement('button'); b.textContent = ch; b.title = name; b.onclick = () => insertSymbol(ch); return b;
+  }));
+  pop.append(grid);
+  document.body.append(pop);
+  const rc = e.currentTarget.getBoundingClientRect();
+  pop.style.top = rc.bottom + 4 + 'px';
+  pop.style.left = Math.max(4, Math.min(rc.left, innerWidth - pop.offsetWidth - 4)) + 'px';
+  setTimeout(() => {
+    document.addEventListener('click', closeEmoji, { once: true });
+    window.addEventListener('keydown', function esc(ev) { if (ev.key === 'Escape') { closeEmoji(); window.removeEventListener('keydown', esc, true); } }, true);
+  });
+};
+
 const PV_FMT = {
   bullet: 'toggleBulletList', ordered: 'toggleOrderedList', task: 'toggleTaskList',
-  quote: 'toggleBlockquote', code: 'toggleCodeBlock', hr: 'setHorizontalRule', link: pvLink, image: pvImage,
+  quote: 'toggleBlockquote', icode: 'toggleCode', code: 'toggleCodeBlock', hr: 'setHorizontalRule', link: pvLink, image: pvImage,
   bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', sup: 'toggleSuperscript', sub: 'toggleSubscript',
 };
 document.querySelectorAll('[data-fmt]').forEach((b) => {

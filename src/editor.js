@@ -217,6 +217,7 @@ function insertLink(image) {
 export const FORMATS = {
   quote: toggleQuote,
   code: toggleCodeBlock,
+  icode: toggleWrap('`'),
   hr: insertRule,
   link: insertLink(false),
   image: insertLink(true),
